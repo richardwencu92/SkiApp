@@ -1,0 +1,68 @@
+import SwiftUI
+
+struct TripSeatControls: View {
+    let trip: SkiTrip
+    let members: [UUID]
+    let assigned: Set<UUID>
+    let capacity: Int
+    let joinTitle: LocalizedStringKey
+    let leaveTitle: LocalizedStringKey
+    let onChange: ([UUID]) -> Void
+
+    @AppStorage("displayName") private var displayName = ""
+
+    private var availablePeople: [UUID] {
+        ([trip.id] + (trip.participants ?? []).map(\.id)).filter { !assigned.contains($0) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(members.count) of \(capacity) spots filled")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            ForEach(members, id: \.self) { id in
+                Label { name(for: id) } icon: { Image(systemName: "person.fill") }
+                    .font(.subheadline)
+            }
+
+            if members.count < capacity && !availablePeople.isEmpty {
+                Menu(joinTitle, systemImage: "person.badge.plus") {
+                    ForEach(availablePeople, id: \.self) { id in
+                        Button {
+                            guard members.count < capacity, !assigned.contains(id) else { return }
+                            onChange(members + [id])
+                        } label: {
+                            name(for: id)
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+
+            if !members.isEmpty {
+                Menu(leaveTitle, systemImage: "person.badge.minus") {
+                    ForEach(members, id: \.self) { id in
+                        Button {
+                            onChange(members.filter { $0 != id })
+                        } label: {
+                            name(for: id)
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private func name(for id: UUID) -> Text {
+        if id == trip.id {
+            let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? Text("You") : Text(verbatim: name)
+        }
+        if let person = trip.participants?.first(where: { $0.id == id }) {
+            return Text(verbatim: person.name)
+        }
+        return Text("Unknown participant")
+    }
+}

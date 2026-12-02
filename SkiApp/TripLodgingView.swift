@@ -27,6 +27,12 @@ struct TripLodgingView: View {
                         }
                     }
 
+                    LodgingRoomsSection(trip: trip, rooms: lodging.rooms ?? []) { rooms in
+                        var updated = lodging
+                        updated.rooms = rooms
+                        return onSave(updated)
+                    }
+
                     if !lodging.notes.isEmpty {
                         Section("Notes") {
                             Text(lodging.notes)

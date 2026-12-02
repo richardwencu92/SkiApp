@@ -21,12 +21,16 @@ enum TripSection: String, CaseIterable, Identifiable {
 }
 
 struct TripGearView: View {
+    let trip: SkiTrip
+    let onSaveOffers: ([TripGearOffer]) -> Bool
     @AppStorage private var packedGear: Int
     @AppStorage private var liftPass: LiftPass
 
-    init(tripID: UUID) {
-        _packedGear = AppStorage(wrappedValue: 0, "packedGear.\(tripID.uuidString)")
-        _liftPass = AppStorage(wrappedValue: .unselected, "liftPass.\(tripID.uuidString)")
+    init(trip: SkiTrip, onSaveOffers: @escaping ([TripGearOffer]) -> Bool) {
+        self.trip = trip
+        self.onSaveOffers = onSaveOffers
+        _packedGear = AppStorage(wrappedValue: 0, "packedGear.\(trip.id.uuidString)")
+        _liftPass = AppStorage(wrappedValue: .unselected, "liftPass.\(trip.id.uuidString)")
     }
 
     var body: some View {
@@ -53,6 +57,8 @@ struct TripGearView: View {
 
                 checklistRow(.pass)
             }
+
+            AvailableGearSection(trip: trip, onSave: onSaveOffers)
         }
     }
 

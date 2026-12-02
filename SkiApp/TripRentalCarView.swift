@@ -5,6 +5,7 @@ struct TripRentalCarView: View {
     let onSave: ([TripRental]) -> Bool
 
     @State private var editor: TripRental?
+    @State private var showAssignmentError = false
 
     private var rentals: [TripRental] {
         if let saved = trip.rentals {
@@ -23,13 +24,30 @@ struct TripRentalCarView: View {
         List {
             Section {
                 ForEach(rentals) { rental in
-                    Button {
-                        editor = rental
-                    } label: {
-                        rentalRow(rental)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            editor = rental
+                        } label: {
+                            rentalRow(rental)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityHint("Edit rental")
+
+                        TripSeatControls(
+                            trip: trip,
+                            members: rental.passengerIDs ?? [],
+                            assigned: Set(rentals.flatMap { $0.passengerIDs ?? [] }),
+                            capacity: rental.seats,
+                            joinTitle: "Join Car",
+                            leaveTitle: "Leave Car"
+                        ) { passengers in
+                            var updated = rentals
+                            guard let index = updated.firstIndex(where: { $0.id == rental.id }) else { return }
+                            updated[index].passengerIDs = passengers
+                            showAssignmentError = !onSave(updated)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Edit rental")
+                    .padding(.vertical, 4)
                 }
 
                 Button("Add Rental Car", systemImage: "plus") {
@@ -40,6 +58,9 @@ struct TripRentalCarView: View {
             } footer: {
                 Text("Seat counts exclude the driver.")
             }
+        }
+        .alert("Couldn’t Save Rental Cars", isPresented: $showAssignmentError) {
+            Button("OK", role: .cancel) {}
         }
         .sheet(item: $editor) { rental in
             TripRentalForm(rental: rental, isNew: !rentals.contains { $0.id == rental.id }) { updated in
@@ -122,7 +143,7 @@ private struct TripRentalForm: View {
                 Section("Vehicle") {
                     TextField("Driver", text: $draft.driver)
                     TextField("Vehicle type", text: $draft.vehicleType)
-                    Stepper("Passenger seats: \(draft.seats)", value: $draft.seats, in: 0...15)
+                    Stepper("Passenger seats: \(draft.seats)", value: $draft.seats, in: (draft.passengerIDs?.count ?? 0)...15)
                 }
                 Section("Equipment") {
                     Toggle("AWD", isOn: $draft.hasAWD)

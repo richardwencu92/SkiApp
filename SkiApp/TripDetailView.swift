@@ -46,7 +46,11 @@ struct TripDetailView: View {
                     return persistTrip(updated)
                 }
             case .gear:
-                TripGearView(tripID: trip.id)
+                TripGearView(trip: trip) { offers in
+                    var updated = trip
+                    updated.gearOffers = offers
+                    return persistTrip(updated)
+                }
             }
         }
         .navigationTitle(trip.name)

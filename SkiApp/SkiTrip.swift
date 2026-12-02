@@ -12,6 +12,7 @@ struct SkiTrip: Codable, Identifiable {
     var flights: [UUID: TripFlights]?
     var rentals: [TripRental]?
     var lodging: TripLodging?
+    var gearOffers: [TripGearOffer]?
 
     func dateLabel(locale: Locale = .current) -> String {
         let start = startDate.formatted(.dateTime.month(.abbreviated).day().year().locale(locale))
@@ -88,6 +89,7 @@ struct TripRental: Codable, Identifiable {
     var hasAWD = false
     var hasSkiRack = false
     var isSample = false
+    var passengerIDs: [UUID]?
 }
 
 struct TripLodging: Codable {
@@ -96,4 +98,34 @@ struct TripLodging: Codable {
     var checkIn: Date
     var checkout: Date
     var notes = ""
+    var rooms: [TripRoom]?
+}
+
+struct TripRoom: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var beds: Int
+    private var claimedBy: UUID?
+    private var occupantIDs: [UUID]?
+
+    var occupants: [UUID] {
+        get { occupantIDs ?? claimedBy.map { [$0] } ?? [] }
+        set {
+            occupantIDs = newValue
+            claimedBy = nil
+        }
+    }
+
+    init(name: String, beds: Int) {
+        self.name = name
+        self.beds = beds
+    }
+}
+
+struct TripGearOffer: Codable, Identifiable {
+    var id = UUID()
+    var item: String
+    var details: String
+    var offeredBy: UUID
+    var claimedBy: UUID?
 }
