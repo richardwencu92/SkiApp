@@ -1,0 +1,159 @@
+import SwiftUI
+
+struct TripRentalCarView: View {
+    let trip: SkiTrip
+    let onSave: ([TripRental]) -> Bool
+
+    @State private var editor: TripRental?
+
+    private var rentals: [TripRental] {
+        if let saved = trip.rentals {
+            return saved
+        }
+
+        // Reuse IDs so an edit opened on a sample replaces the same row on save.
+        var examples = [TripRental(id: trip.id, driver: "You", vehicleType: "SUV", seats: 4, hasAWD: true, hasSkiRack: true, isSample: true)]
+        if let participant = trip.participants?.first {
+            examples.append(TripRental(id: participant.id, driver: participant.name, vehicleType: "Minivan", seats: 6, hasSkiRack: true, isSample: true))
+        }
+        return examples
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(rentals) { rental in
+                    Button {
+                        editor = rental
+                    } label: {
+                        rentalRow(rental)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edit rental")
+                }
+
+                Button("Add Rental Car", systemImage: "plus") {
+                    editor = TripRental(driver: "", vehicleType: "", seats: 4)
+                }
+            } header: {
+                Text("Drivers")
+            } footer: {
+                Text("Seat counts exclude the driver.")
+            }
+        }
+        .sheet(item: $editor) { rental in
+            TripRentalForm(rental: rental, isNew: !rentals.contains { $0.id == rental.id }) { updated in
+                var revised = rentals
+                if let index = revised.firstIndex(where: { $0.id == rental.id }) {
+                    if let updated {
+                        revised[index] = updated
+                    } else {
+                        revised.remove(at: index)
+                    }
+                } else if let updated {
+                    revised.append(updated)
+                }
+                return onSave(revised)
+            }
+        }
+    }
+
+    private func rentalRow(_ rental: TripRental) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(rental.driver)
+                    .font(.headline)
+                Spacer()
+                Text("\(rental.seats) seats")
+                    .foregroundStyle(.secondary)
+                Image(systemName: "pencil")
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+            }
+
+            Label(rental.vehicleType, systemImage: "car.side.fill")
+                .font(.subheadline)
+
+            HStack(spacing: 14) {
+                if rental.hasAWD {
+                    Label("AWD", systemImage: "axle.2")
+                }
+                if rental.hasSkiRack {
+                    Label("Ski rack", systemImage: "figure.skiing.downhill")
+                }
+                if rental.isSample {
+                    Text("Sample")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct TripRentalForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: TripRental
+    @State private var showSaveError = false
+
+    let isNew: Bool
+    let onSave: (TripRental?) -> Bool
+
+    init(rental: TripRental, isNew: Bool, onSave: @escaping (TripRental?) -> Bool) {
+        _draft = State(initialValue: rental)
+        self.isNew = isNew
+        self.onSave = onSave
+    }
+
+    private var normalizedDraft: TripRental {
+        var rental = draft
+        rental.driver = rental.driver.trimmingCharacters(in: .whitespacesAndNewlines)
+        rental.vehicleType = rental.vehicleType.trimmingCharacters(in: .whitespacesAndNewlines)
+        rental.isSample = false
+        return rental
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Vehicle") {
+                    TextField("Driver", text: $draft.driver)
+                    TextField("Vehicle type", text: $draft.vehicleType)
+                    Stepper("Passenger seats: \(draft.seats)", value: $draft.seats, in: 0...15)
+                }
+                Section("Equipment") {
+                    Toggle("AWD", isOn: $draft.hasAWD)
+                    Toggle("Ski rack", isOn: $draft.hasSkiRack)
+                }
+                if !isNew {
+                    Button("Remove Rental Car", role: .destructive) { finish(with: nil) }
+                }
+            }
+            .navigationTitle(Text(isNew ? "Add Rental Car" : "Edit Rental Car"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { finish(with: normalizedDraft) }
+                        .disabled(normalizedDraft.driver.isEmpty || normalizedDraft.vehicleType.isEmpty)
+                }
+            }
+            .alert("Couldn’t Save Rental Cars", isPresented: $showSaveError) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+
+    private func finish(with rental: TripRental?) {
+        if onSave(rental) {
+            dismiss()
+        } else {
+            showSaveError = true
+        }
+    }
+}

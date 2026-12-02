@@ -2,34 +2,24 @@
   "default-configuration": "Release",
   "configurations": [
     "Debug",
-    "Release"
+    "Release",
   ],
   "localizations": {
     "development": "en",
     "supported": [
-      "Base"
-    ]
+      "Base",
+      "zh-Hans",
+    ],
   },
   "files": [
-    {
-      "kind": "folder",
-      "path": "SkiApp",
-      "target-membership": [
-        "SkiApp"
-      ]
-    },
+    { "kind": "folder", "path": "SkiApp", "target-membership": [ "SkiApp" ] },
     {
       "kind": "group",
       "name": "Products",
       "children": [
-        {
-          "path": "<PRODUCTS>/SkiApp.app",
-          "id": "000000000000000000000120",
-          "type": "wrapper.application",
-          "index": false
-        }
-      ]
-    }
+        { "path": "<PRODUCTS>/SkiApp.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
+      ],
+    },
   ],
   "targets": [
     {
@@ -40,7 +30,7 @@
       "build-phases": [
         "compile-sources",
         "frameworks",
-        "resources"
+        "resources",
       ],
       "build-settings": {
         "CODE_SIGN_STYLE": "Automatic",
@@ -69,9 +59,9 @@
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
-        "TARGETED_DEVICE_FAMILY": "1,2"
-      }
-    }
+        "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    },
   ],
   "build-settings": {
     "ALWAYS_SEARCH_USER_PATHS": "NO",
@@ -118,7 +108,7 @@
     "GCC_OPTIMIZATION_LEVEL[config=Debug]": "0",
     "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]": [
       "DEBUG=1",
-      "$(inherited)"
+      "$(inherited)",
     ],
     "GCC_WARN_64_TO_32_BIT_CONVERSION": "YES",
     "GCC_WARN_ABOUT_RETURN_TYPE": "YES_ERROR",
@@ -135,8 +125,8 @@
     "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
-    "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone"
+    "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
   },
   "last-upgrade": "27.0",
-  "last-swift-update": "27.0"
+  "last-swift-update": "27.0",
 }
