@@ -115,8 +115,14 @@
 "Helmet" = "头盔";
 "Goggles" = "雪镜";
 "Gloves or mittens" = "手套";
-"Jacket and snow pants" = "滑雪外套和雪裤";
+"Ski jacket" = "滑雪外套";
+"Snow pants" = "滑雪裤";
 "Base layers" = "贴身保暖衣";
 "Ski socks" = "滑雪袜";
 "Packed" = "已打包";
 "Not packed" = "未打包";
+"Google Account" = "Google 账号";
+"Sign Out" = "退出登录";
+"Sign in with Google" = "使用 Google 登录";
+"Google sign-in setup is incomplete." = "Google 登录尚未配置完成。";
+"Couldn’t Complete Google Sign-In" = "无法完成 Google 登录";

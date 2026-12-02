@@ -38,7 +38,7 @@ struct TripGearView: View {
             }
 
             Section("Clothing") {
-                ForEach([GearItem.gloves, .outerwear, .layers, .socks]) { item in
+                ForEach([GearItem.gloves, .jacket, .snowPants, .layers, .socks]) { item in
                     checklistRow(item)
                 }
             }
@@ -56,13 +56,19 @@ struct TripGearView: View {
         }
     }
 
+    private var packedItems: Int {
+        let legacyOuterwear = 1 << 6
+        guard packedGear & legacyOuterwear != 0 else { return packedGear }
+        return (packedGear & ~legacyOuterwear) | GearItem.jacket.mask | GearItem.snowPants.mask
+    }
+
     private func checklistRow(_ item: GearItem) -> some View {
-        let isPacked = packedGear & item.mask != 0
+        let isPacked = packedItems & item.mask != 0
         return Button {
-            packedGear ^= item.mask
+            packedGear = packedItems ^ item.mask
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: item.icon)
+                item.icon
                     .foregroundStyle(.secondary)
                     .frame(width: 24)
                     .accessibilityHidden(true)
@@ -89,23 +95,25 @@ struct TripGearView: View {
 
     private enum GearItem: Int, Identifiable {
         case skis = 0, boots = 1, poles = 2, helmet = 3, goggles = 4
-        case gloves = 5, outerwear = 6, layers = 7, socks = 8, pass = 9
+        case gloves = 5, layers = 7, socks = 8, pass = 9, jacket = 10, snowPants = 11
 
         var id: Self { self }
         var mask: Int { 1 << rawValue }
 
-        var icon: String {
+        @ViewBuilder
+        var icon: some View {
             switch self {
-            case .skis: "figure.skiing.downhill"
-            case .boots: "shoe.fill"
-            case .poles: "line.diagonal"
-            case .helmet: "shield.fill"
-            case .goggles: "eyeglasses"
-            case .gloves: "hand.raised.fill"
-            case .outerwear: "jacket.fill"
-            case .layers: "tshirt.fill"
-            case .socks: "sock"
-            case .pass: "ticket.fill"
+            case .skis: Image(systemName: "figure.skiing.downhill")
+            case .boots: Image(systemName: "shoe.fill")
+            case .poles: Image(systemName: "line.diagonal")
+            case .helmet: Image(systemName: "shield.fill")
+            case .goggles: Image(systemName: "eyeglasses")
+            case .gloves: Image(systemName: "hand.raised.fill")
+            case .jacket: Image(systemName: "jacket.fill")
+            case .snowPants: Text(verbatim: "👖")
+            case .layers: Image(systemName: "tshirt.fill")
+            case .socks: Text(verbatim: "🧦")
+            case .pass: Image(systemName: "ticket.fill")
             }
         }
 
@@ -117,7 +125,8 @@ struct TripGearView: View {
             case .helmet: "Helmet"
             case .goggles: "Goggles"
             case .gloves: "Gloves or mittens"
-            case .outerwear: "Jacket and snow pants"
+            case .jacket: "Ski jacket"
+            case .snowPants: "Snow pants"
             case .layers: "Base layers"
             case .socks: "Ski socks"
             case .pass: "Lift pass"

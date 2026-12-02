@@ -1,3 +1,4 @@
+import FirebaseAuth
 import SwiftUI
 
 struct ProfileButton: View {
@@ -16,6 +17,7 @@ struct ProfileButton: View {
 
 private struct ProfileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var googleAccount: GoogleAccount
     @AppStorage("displayName") private var displayName = ""
     @AppStorage("appLanguage") private var language = "en"
 
@@ -27,6 +29,29 @@ private struct ProfileSettingsView: View {
                         .textContentType(.name)
                 }
 
+                Section("Google Account") {
+                    if let user = googleAccount.user {
+                        if let email = user.email {
+                            Text(email)
+                                .textSelection(.enabled)
+                        }
+                        Button("Sign Out", role: .destructive) {
+                            googleAccount.signOut()
+                        }
+                    } else {
+                        Button("Sign in with Google") {
+                            Task { await googleAccount.signIn() }
+                        }
+                        .disabled(!googleAccount.isConfigured || googleAccount.isSigningIn)
+
+                        if !googleAccount.isConfigured {
+                            Text("Google sign-in setup is incomplete.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 Section("Language") {
                     Picker("App Language", selection: $language) {
                         Text(verbatim: "English").tag("en")
@@ -35,6 +60,9 @@ private struct ProfileSettingsView: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+            }
+            .alert("Couldn’t Complete Google Sign-In", isPresented: $googleAccount.showError) {
+                Button("OK", role: .cancel) {}
             }
             .navigationTitle("Profile & Language")
             .navigationBarTitleDisplayMode(.inline)
