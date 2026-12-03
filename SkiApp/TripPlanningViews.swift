@@ -3,7 +3,7 @@ import SwiftUI
 enum TripSection: String, CaseIterable, Identifiable {
     case event = "Event"
     case travel = "Travel"
-    case rentalCar = "Rental Car"
+    case rentalCar = "Car"
     case lodging = "Lodging"
     case gear = "Gear"
 

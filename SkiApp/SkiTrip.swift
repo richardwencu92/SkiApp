@@ -14,6 +14,17 @@ struct SkiTrip: Codable, Identifiable {
     var lodging: TripLodging?
     var gearOffers: [TripGearOffer]?
 
+    var isBreckenridge: Bool {
+        let resort = resort.lowercased().split { !$0.isLetter }
+        return resort.contains("breckenridge") || resort.contains("breck")
+    }
+
+    var participantCount: Int { 1 + (participants ?? []).count }
+
+    var goingCount: Int {
+        1 + (participants ?? []).filter { $0.status == .going }.count
+    }
+
     func dateLabel(locale: Locale = .current) -> String {
         let start = startDate.formatted(.dateTime.month(.abbreviated).day().year().locale(locale))
         let end = endDate.formatted(.dateTime.month(.abbreviated).day().year().locale(locale))
@@ -34,6 +45,8 @@ struct TripParticipant: Codable, Identifiable {
     var name: String
     var status: RSVP = .invited
     var skiLevel: SkiLevel?
+    var skiingLevel: String?
+    var snowboardingLevel: String?
 
     enum RSVP: String, Codable, CaseIterable {
         case invited = "Invited"
@@ -48,12 +61,16 @@ enum SkiLevel: String, Codable, CaseIterable {
     case blackDiamond
     case doubleBlackDiamond
 
+    static func highest(of skiing: SkiLevel?, and snowboarding: SkiLevel?) -> SkiLevel? {
+        allCases.last { $0 == skiing || $0 == snowboarding }
+    }
+
     var title: String {
         switch self {
         case .greenCircle: "Green Circle"
         case .blueSquare: "Blue Square"
         case .blackDiamond: "Black Diamond"
-        case .doubleBlackDiamond: "Double Black Diamond"
+        case .doubleBlackDiamond: "Double Black"
         }
     }
 }
@@ -90,6 +107,7 @@ struct TripRental: Codable, Identifiable {
     var hasSkiRack = false
     var isSample = false
     var passengerIDs: [UUID]?
+    var costCents: Int64?
 }
 
 struct TripLodging: Codable {
@@ -99,6 +117,8 @@ struct TripLodging: Codable {
     var checkout: Date
     var notes = ""
     var rooms: [TripRoom]?
+    var costCents: Int64?
+    var parkingSpots: Int?
 }
 
 struct TripRoom: Codable, Identifiable {

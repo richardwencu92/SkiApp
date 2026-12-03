@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TripDetailView: View {
     @Environment(\.locale) private var locale
+    @AppStorage("profileSkiingLevel") private var profileSkiingLevel: String?
+    @AppStorage("profileSnowboardingLevel") private var profileSnowboardingLevel: String?
     @AppStorage("displayName") private var displayName = ""
     @State private var trip: SkiTrip
     let onSaveTrip: (SkiTrip) -> Bool
@@ -9,6 +11,7 @@ struct TripDetailView: View {
     @State private var selectedSection: TripSection = .event
     @State private var showAddParticipant = false
     @State private var showEditTrip = false
+    @State private var showParticipantCosts = false
     @State private var participantName = ""
     @State private var showSaveError = false
 
@@ -18,9 +21,15 @@ struct TripDetailView: View {
     }
 
     private var participants: [TripParticipant] { trip.participants ?? [] }
-    private var organizerLevel: SkiLevel? { trip.organizerLevel }
 
-    private var goingCount: Int { 1 + participants.filter { $0.status == .going }.count }
+    private var totalCost: Decimal? {
+        let costs = [trip.lodging?.costCents] + (trip.rentals ?? []).map(\.costCents)
+        return TripCost.total(costs.compactMap { $0 })
+    }
+
+    private var individualCost: Decimal? {
+        totalCost.map { $0 / Decimal(trip.participantCount) }
+    }
 
     var body: some View {
         Group {
@@ -103,7 +112,7 @@ struct TripDetailView: View {
 
     private var eventPage: some View {
         List {
-            tripHeader
+            TripCoverView(trip: trip)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -111,23 +120,26 @@ struct TripDetailView: View {
             Section("Trip Details") {
                 Label(trip.resort, systemImage: "mountain.2")
                 Label(trip.dateLabel(locale: locale), systemImage: "calendar")
+                costRow("Total Cost", amount: totalCost, icon: "dollarsign.circle")
+                costRow("Per Person", amount: individualCost, icon: "person.crop.circle")
+                Button("Preview Participant Costs") { showParticipantCosts = true }
+                    .buttonStyle(.borderless)
             }
 
-            if isBreckenridge {
-                BreckenridgeSnowView()
-            } else {
-                Section("Snow Forecast") {
-                    Label("Forecasts are currently available for Breckenridge trips.", systemImage: "snowflake")
-                        .foregroundStyle(.secondary)
-                }
-            }
+            BreckenridgeSnowView(isSupported: trip.isBreckenridge)
+                .id(trip.isBreckenridge)
 
             Section {
                 LabeledContent {
                     Text("Organizer")
                 } label: {
-                    ParticipantSkiLevel(name: displayName.trimmingCharacters(in: .whitespacesAndNewlines), level: organizerLevel) { level in
-                        save(participants, organizerLevel: level)
+                    ParticipantSportBadge(
+                        name: displayName.trimmingCharacters(in: .whitespacesAndNewlines),
+                        skiing: SkiLevel(rawValue: profileSkiingLevel ?? ""),
+                        snowboarding: SkiLevel(rawValue: profileSnowboardingLevel ?? ""),
+                        legacyLevel: profileSkiingLevel == nil && profileSnowboardingLevel == nil ? trip.organizerLevel : nil
+                    ) {
+                        ProfileSettingsView()
                     }
                 }
 
@@ -151,8 +163,18 @@ struct TripDetailView: View {
                         .accessibilityLabel("\(participant.name), \(participant.status.rawValue)")
                         .accessibilityHint("Change RSVP")
                     } label: {
-                        ParticipantSkiLevel(name: participant.name, level: participant.skiLevel) { level in
-                            updateParticipant(participant.id) { $0.skiLevel = level }
+                        ParticipantSportBadge(
+                            name: participant.name,
+                            skiing: SkiLevel(rawValue: participant.skiingLevel ?? ""),
+                            snowboarding: SkiLevel(rawValue: participant.snowboardingLevel ?? ""),
+                            legacyLevel: participant.skiingLevel == nil && participant.snowboardingLevel == nil ? participant.skiLevel : nil
+                        ) {
+                            ParticipantSportsForm(participant: participant) { skiing, snowboarding in
+                                updateParticipant(participant.id) {
+                                    $0.skiingLevel = skiing
+                                    $0.snowboardingLevel = snowboarding
+                                }
+                            }
                         }
                     }
                 }
@@ -170,7 +192,7 @@ struct TripDetailView: View {
                 HStack {
                     Text("Participants")
                     Spacer()
-                    Text("\(goingCount) going")
+                    Text("\(trip.goingCount) going")
                 }
             }
 
@@ -180,13 +202,28 @@ struct TripDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showParticipantCosts) {
+            NavigationStack {
+                List {
+                    costRow("Your Share", amount: individualCost, icon: "person.crop.circle")
+                }
+                .navigationTitle("Participant Cost Preview")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showParticipantCosts = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .alert("Add Participant", isPresented: $showAddParticipant) {
             TextField("Name", text: $participantName)
             Button("Cancel", role: .cancel) {}
             Button("Add") {
                 let name = participantName.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { return }
-                save(participants + [TripParticipant(name: name)], organizerLevel: organizerLevel)
+                save(participants + [TripParticipant(name: name)])
             }
         } message: {
             Text("Add a guest to track their RSVP.")
@@ -196,55 +233,15 @@ struct TripDetailView: View {
         }
     }
 
-    private var isBreckenridge: Bool {
-        let resort = trip.resort.lowercased().split { !$0.isLetter }
-        return resort.contains("breckenridge") || resort.contains("breck")
-    }
-
-    @ViewBuilder
-    private var tripHeader: some View {
-        if let photo = UIImage(named: "Breckenridge.jpg") {
-            VStack(alignment: .leading, spacing: 5) {
-                GeometryReader { geometry in
-                    Image(uiImage: photo)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                        .accessibilityLabel("Breckenridge Ski Resort viewed from town")
-                }
-                .frame(height: 176)
-                .clipShape(.rect(cornerRadius: 20))
-
-                if !isBreckenridge {
-                    Text("Breckenridge · Sample cover photo")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                HStack(spacing: 5) {
-                    Link("Photo by Jasen Miller", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Breckenridge_Ski_Resort_from_town.jpg")!)
-                    Text("·")
-                    Link("CC BY 2.0", destination: URL(string: "https://creativecommons.org/licenses/by/2.0/")!)
-                    Text("· Cropped to fit")
-                }
-                .font(.caption2)
+    private func costRow(_ title: LocalizedStringKey, amount: Decimal?, icon: String) -> some View {
+        LabeledContent {
+            if let amount {
+                Text(amount.formatted(.currency(code: "USD").locale(locale)))
+            } else {
+                Text("Not set")
             }
-        } else {
-            Image(systemName: "mountain.2.fill")
-                .font(.system(size: 60, weight: .light))
-                .foregroundStyle(Color.blue.opacity(0.65))
-                .frame(maxWidth: .infinity)
-                .frame(height: 176)
-                .background {
-                    LinearGradient(
-                        colors: [Color.blue.opacity(0.23), Color.cyan.opacity(0.08)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                }
-                .clipShape(.rect(cornerRadius: 20))
-                .accessibilityHidden(true)
+        } label: {
+            Label(title, systemImage: icon)
         }
     }
 
@@ -255,13 +252,12 @@ struct TripDetailView: View {
         var updated = participants
         guard let index = updated.firstIndex(where: { $0.id == participantID }) else { return }
         change(&updated[index])
-        save(updated, organizerLevel: organizerLevel)
+        save(updated)
     }
 
-    private func save(_ updated: [TripParticipant], organizerLevel: SkiLevel?) {
+    private func save(_ updated: [TripParticipant]) {
         var revisedTrip = trip
         revisedTrip.participants = updated
-        revisedTrip.organizerLevel = organizerLevel
         showSaveError = !persistTrip(revisedTrip)
     }
 
@@ -272,72 +268,85 @@ struct TripDetailView: View {
     }
 }
 
-private struct ParticipantSkiLevel: View {
+private struct ParticipantSportBadge<Editor: View>: View {
     let name: String
-    let level: SkiLevel?
-    let onChange: (SkiLevel?) -> Void
-    @State private var isPicking = false
+    let skiing: SkiLevel?
+    let snowboarding: SkiLevel?
+    let legacyLevel: SkiLevel?
+    @ViewBuilder let editor: () -> Editor
+    @State private var isEditing = false
+
+    private var level: SkiLevel? {
+        SkiLevel.highest(of: skiing, and: snowboarding) ?? legacyLevel
+    }
 
     var body: some View {
         HStack(spacing: 4) {
             if name.isEmpty { Text("You") } else { Text(name) }
+            if skiing != nil {
+                Image(systemName: "figure.skiing.downhill")
+                    .accessibilityLabel("Skiing")
+            }
+            if snowboarding != nil {
+                Image(systemName: "figure.snowboarding")
+                    .accessibilityLabel("Snowboarding")
+            }
             Button {
-                isPicking = true
+                isEditing = true
             } label: {
                 SkiLevelSymbol(level: level)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("\(name), ski level")
+            .accessibilityLabel("Sport Levels")
             .accessibilityValue(Text(LocalizedStringKey(level?.title ?? "Not set")))
-            .accessibilityHint("Change ski level")
+            .accessibilityHint("Edit sport levels")
         }
-        .sheet(isPresented: $isPicking) {
-            NavigationStack {
-                List {
-                    ForEach(SkiLevel.allCases, id: \.self) { option in
-                        Button {
-                            select(option)
-                        } label: {
-                            HStack(spacing: 12) {
-                                SkiLevelSymbol(level: option)
-                                Text(LocalizedStringKey(option.title))
-                                Spacer()
-                                if option == level {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                            .foregroundStyle(.primary)
-                        }
-                        .accessibilityAddTraits(option == level ? .isSelected : [])
-                    }
-
-                    if level != nil {
-                        Button("Clear Level") { select(nil) }
-                    }
-                }
-                .navigationTitle(name.isEmpty ? Text("Your Ski Level") : Text("\(name)’s Ski Level"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { isPicking = false }
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-        }
-    }
-
-    private func select(_ level: SkiLevel?) {
-        isPicking = false
-        onChange(level)
+        .sheet(isPresented: $isEditing, content: editor)
     }
 }
 
-private struct SkiLevelSymbol: View {
+private struct ParticipantSportsForm: View {
+    let participant: TripParticipant
+    let onSave: (String?, String?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var skiing: String?
+    @State private var snowboarding: String?
+
+    init(participant: TripParticipant, onSave: @escaping (String?, String?) -> Void) {
+        self.participant = participant
+        self.onSave = onSave
+        _skiing = State(initialValue: participant.skiingLevel ?? participant.skiLevel?.rawValue ?? "")
+        _snowboarding = State(initialValue: participant.snowboardingLevel ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                SportLevelPicker(title: "Skiing Level", selection: $skiing)
+                SportLevelPicker(title: "Snowboarding Level", selection: $snowboarding)
+            }
+            .navigationTitle(participant.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(skiing, snowboarding)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct SkiLevelSymbol: View {
     let level: SkiLevel?
 
     var body: some View {

@@ -4,6 +4,7 @@ struct TripRentalCarView: View {
     let trip: SkiTrip
     let onSave: ([TripRental]) -> Bool
 
+    @Environment(\.locale) private var locale
     @State private var editor: TripRental?
     @State private var showAssignmentError = false
 
@@ -58,12 +59,16 @@ struct TripRentalCarView: View {
             } footer: {
                 Text("Seat counts exclude the driver.")
             }
+            TripCostSummary(
+                costs: rentals.map(\.costCents),
+                participantCount: trip.participantCount
+            )
         }
         .alert("Couldn’t Save Rental Cars", isPresented: $showAssignmentError) {
             Button("OK", role: .cancel) {}
         }
         .sheet(item: $editor) { rental in
-            TripRentalForm(rental: rental, isNew: !rentals.contains { $0.id == rental.id }) { updated in
+            TripRentalForm(rental: rental, locale: locale, isNew: !rentals.contains { $0.id == rental.id }) { updated in
                 var revised = rentals
                 if let index = revised.firstIndex(where: { $0.id == rental.id }) {
                     if let updated {
@@ -94,6 +99,10 @@ struct TripRentalCarView: View {
 
             Label(rental.vehicleType, systemImage: "car.side.fill")
                 .font(.subheadline)
+            if let cost = rental.costCents {
+                Text(TripCost.amount(cost).formatted(.currency(code: "USD").locale(locale)))
+                    .font(.subheadline)
+            }
 
             HStack(spacing: 14) {
                 if rental.hasAWD {
@@ -118,13 +127,17 @@ struct TripRentalCarView: View {
 private struct TripRentalForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TripRental
+    @State private var cost: String
+    let locale: Locale
     @State private var showSaveError = false
 
     let isNew: Bool
     let onSave: (TripRental?) -> Bool
 
-    init(rental: TripRental, isNew: Bool, onSave: @escaping (TripRental?) -> Bool) {
+    init(rental: TripRental, locale: Locale, isNew: Bool, onSave: @escaping (TripRental?) -> Bool) {
         _draft = State(initialValue: rental)
+        _cost = State(initialValue: TripCost.input(rental.costCents, locale: locale))
+        self.locale = locale
         self.isNew = isNew
         self.onSave = onSave
     }
@@ -134,6 +147,7 @@ private struct TripRentalForm: View {
         rental.driver = rental.driver.trimmingCharacters(in: .whitespacesAndNewlines)
         rental.vehicleType = rental.vehicleType.trimmingCharacters(in: .whitespacesAndNewlines)
         rental.isSample = false
+        rental.costCents = TripCost.cents(from: cost, locale: locale)
         return rental
     }
 
@@ -145,6 +159,7 @@ private struct TripRentalForm: View {
                     TextField("Vehicle type", text: $draft.vehicleType)
                     Stepper("Passenger seats: \(draft.seats)", value: $draft.seats, in: (draft.passengerIDs?.count ?? 0)...15)
                 }
+                TripCostField(cost: $cost, locale: locale)
                 Section("Equipment") {
                     Toggle("AWD", isOn: $draft.hasAWD)
                     Toggle("Ski rack", isOn: $draft.hasSkiRack)
@@ -161,7 +176,7 @@ private struct TripRentalForm: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { finish(with: normalizedDraft) }
-                        .disabled(normalizedDraft.driver.isEmpty || normalizedDraft.vehicleType.isEmpty)
+                        .disabled(normalizedDraft.driver.isEmpty || normalizedDraft.vehicleType.isEmpty || !TripCost.isValid(cost, locale: locale))
                 }
             }
             .alert("Couldn’t Save Rental Cars", isPresented: $showSaveError) {
