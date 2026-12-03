@@ -20,17 +20,77 @@ enum TripSection: String, CaseIterable, Identifiable {
     }
 }
 
+struct TripSectionSelector: View {
+    @Binding var selectedSection: TripSection
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 0) {
+                ForEach(TripSection.allCases) { section in
+                    Button {
+                        selectedSection = section
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: section.icon)
+                                .font(.body)
+                                .accessibilityHidden(true)
+                            Text(LocalizedStringKey(section.rawValue))
+                                .font(.caption2)
+                                .multilineTextAlignment(.center)
+                        }
+                        .foregroundStyle(selectedSection == section ? PeakTheme.accent : .secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if selectedSection == section {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(PeakTheme.accent.opacity(0.13))
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+        }
+        .background(.bar)
+    }
+
+}
+
+struct SharedPlanningAccess {
+    let isOrganizer: Bool
+    let ownedRentalIDs: Set<UUID>
+    var lockedRentalDrivers: [UUID: String] = [:]
+    let displayName: String
+}
+
+private struct SharedPlanningAccessKey: EnvironmentKey {
+    static let defaultValue: SharedPlanningAccess? = nil
+}
+
+extension EnvironmentValues {
+    var sharedPlanningAccess: SharedPlanningAccess? {
+        get { self[SharedPlanningAccessKey.self] }
+        set { self[SharedPlanningAccessKey.self] = newValue }
+    }
+}
+
 struct TripGearView: View {
     let trip: SkiTrip
     let onSaveOffers: ([TripGearOffer]) -> Bool
     @AppStorage private var packedGear: Int
     @AppStorage private var liftPass: LiftPass
 
-    init(trip: SkiTrip, onSaveOffers: @escaping ([TripGearOffer]) -> Bool) {
+    init(trip: SkiTrip, checklistKey: String? = nil, onSaveOffers: @escaping ([TripGearOffer]) -> Bool) {
         self.trip = trip
         self.onSaveOffers = onSaveOffers
-        _packedGear = AppStorage(wrappedValue: 0, "packedGear.\(trip.id.uuidString)")
-        _liftPass = AppStorage(wrappedValue: .unselected, "liftPass.\(trip.id.uuidString)")
+        let key = checklistKey ?? trip.id.uuidString
+        _packedGear = AppStorage(wrappedValue: 0, "packedGear.\(key)")
+        _liftPass = AppStorage(wrappedValue: .unselected, "liftPass.\(key)")
     }
 
     var body: some View {
@@ -60,6 +120,7 @@ struct TripGearView: View {
 
             AvailableGearSection(trip: trip, onSave: onSaveOffers)
         }
+        .peakPageBackground()
     }
 
     private var packedItems: Int {

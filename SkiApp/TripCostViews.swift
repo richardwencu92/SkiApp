@@ -50,13 +50,16 @@ struct TripCostSummary: View {
     let participantCount: Int
 
     @Environment(\.locale) private var locale
+    @Environment(\.sharedPlanningAccess) private var access
 
     var body: some View {
         let enteredCosts = costs.compactMap { $0 }
         Section {
             if let total = TripCost.total(enteredCosts) {
-                LabeledContent("Total Cost") {
-                    Text(total.formatted(.currency(code: "USD").locale(locale)))
+                if access?.isOrganizer != false {
+                    LabeledContent("Total Cost") {
+                        Text(total.formatted(.currency(code: "USD").locale(locale)))
+                    }
                 }
                 LabeledContent("Per Person") {
                     Text((total / Decimal(participantCount)).formatted(.currency(code: "USD").locale(locale)))

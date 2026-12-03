@@ -9,10 +9,11 @@ struct TripSeatControls: View {
     let leaveTitle: LocalizedStringKey
     let onChange: ([UUID]) -> Void
 
+    @Environment(\.sharedPlanningAccess) private var access
     @AppStorage("displayName") private var displayName = ""
 
     private var availablePeople: [UUID] {
-        ([trip.id] + (trip.participants ?? []).map(\.id)).filter { !assigned.contains($0) }
+        ([trip.id] + (trip.participants ?? []).map(\.id)).filter { canAssign($0) && !assigned.contains($0) }
     }
 
     var body: some View {
@@ -40,9 +41,10 @@ struct TripSeatControls: View {
                 .buttonStyle(.borderless)
             }
 
-            if !members.isEmpty {
+            let removablePeople = members.filter(canAssign)
+            if !removablePeople.isEmpty {
                 Menu(leaveTitle, systemImage: "person.badge.minus") {
-                    ForEach(members, id: \.self) { id in
+                    ForEach(removablePeople, id: \.self) { id in
                         Button {
                             onChange(members.filter { $0 != id })
                         } label: {
@@ -53,6 +55,10 @@ struct TripSeatControls: View {
                 .buttonStyle(.borderless)
             }
         }
+    }
+
+    private func canAssign(_ id: UUID) -> Bool {
+        access?.isOrganizer != false || id == trip.id
     }
 
     private func name(for id: UUID) -> Text {

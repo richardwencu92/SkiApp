@@ -34,6 +34,7 @@ struct TripCalendarView: View {
                 }
                 .padding()
             }
+            .peakPageBackground()
             .navigationTitle("Trip Calendar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -150,7 +151,7 @@ struct TripCalendarView: View {
                     }
                     .foregroundStyle(.primary)
                     .padding(12)
-                    .background(.background.secondary, in: .rect(cornerRadius: 12))
+                    .background(PeakTheme.highlight, in: .rect(cornerRadius: 12))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

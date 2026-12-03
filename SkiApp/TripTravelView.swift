@@ -2,8 +2,10 @@ import SwiftUI
 
 struct TripTravelView: View {
     let trip: SkiTrip
+    var onDelete: ((UUID) -> Bool)? = nil
     let onSave: (UUID, TripFlights) -> Bool
 
+    @Environment(\.sharedPlanningAccess) private var access
     @State private var editor: FlightEditor?
 
     var body: some View {
@@ -13,8 +15,13 @@ struct TripTravelView: View {
                 flightSection(for: participant.name, id: participant.id, sampleIndex: index + 1)
             }
         }
+        .peakPageBackground()
         .sheet(item: $editor) { editor in
-            TripFlightForm(name: editor.name, flights: editor.flights) { flights in
+            TripFlightForm(
+                name: editor.name,
+                flights: editor.flights,
+                onDelete: editor.wasSaved ? onDelete.map { remove in { remove(editor.id) } } : nil
+            ) { flights in
                 onSave(editor.id, flights)
             }
         }
@@ -22,18 +29,27 @@ struct TripTravelView: View {
 
     private func flightSection(for name: String, id: UUID, sampleIndex: Int) -> some View {
         let saved = trip.flights?[id]
-        let flights = saved ?? Self.samples[sampleIndex % Self.samples.count]
+        let flights = saved ?? (access == nil
+            ? Self.samples[sampleIndex % Self.samples.count]
+            : TripFlights(arrival: Self.emptyFlight, departure: Self.emptyFlight))
 
         return Section {
-            flightRow("Arrival", flight: flights.arrival)
-            flightRow("Departure", flight: flights.departure)
-            Button("Edit Flights", systemImage: "pencil") {
-                editor = FlightEditor(id: id, name: name, flights: flights)
+            if saved != nil || access == nil {
+                flightRow("Arrival", flight: flights.arrival)
+                flightRow("Departure", flight: flights.departure)
+            } else {
+                Text("No flights added yet.").foregroundStyle(.secondary)
+            }
+            if access == nil || access?.isOrganizer == true || id == trip.id {
+                let isNew = saved == nil && access != nil
+                Button(isNew ? "Add Flights" : "Edit Flights", systemImage: isNew ? "plus" : "pencil") {
+                    editor = FlightEditor(id: id, name: name, flights: flights, wasSaved: saved != nil)
+                }
             }
         } header: {
             if id == trip.id { Text("You") } else { Text(name) }
         } footer: {
-            if saved == nil {
+            if saved == nil && access == nil {
                 Text("Sample flights")
             }
         }
@@ -74,6 +90,7 @@ struct TripTravelView: View {
         let id: UUID
         let name: String
         let flights: TripFlights
+        let wasSaved: Bool
     }
 
     private static let airlineBadges: [String: (code: String, color: Color)] = [
@@ -81,6 +98,8 @@ struct TripTravelView: View {
         "delta": ("DL", .red),
         "southwest": ("WN", .indigo)
     ]
+
+    private static let emptyFlight = TripFlight(airline: "", origin: "", destination: "", time: "")
 
     private static let samples: [TripFlights] = [
         sample(airline: "United", airport: "SFO", arrival: "10:20 AM", departure: "5:45 PM"),
@@ -102,10 +121,12 @@ private struct TripFlightForm: View {
     @State private var showSaveError = false
 
     let name: String
+    let onDelete: (() -> Bool)?
     let onSave: (TripFlights) -> Bool
 
-    init(name: String, flights: TripFlights, onSave: @escaping (TripFlights) -> Bool) {
+    init(name: String, flights: TripFlights, onDelete: (() -> Bool)?, onSave: @escaping (TripFlights) -> Bool) {
         self.name = name
+        self.onDelete = onDelete
         self.onSave = onSave
         _draft = State(initialValue: flights)
     }
@@ -122,7 +143,11 @@ private struct TripFlightForm: View {
             Form {
                 flightFields("Arrival", flight: $draft.arrival)
                 flightFields("Departure", flight: $draft.departure)
+                if let onDelete {
+                    Button("Delete Flights", role: .destructive) { finish(onDelete()) }
+                }
             }
+            .peakPageBackground()
             .navigationTitle("Flights for \(name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -131,11 +156,7 @@ private struct TripFlightForm: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if onSave(normalizedDraft) {
-                            dismiss()
-                        } else {
-                            showSaveError = true
-                        }
+                        finish(onSave(normalizedDraft))
                     }
                     .disabled(!normalizedDraft.arrival.isComplete || !normalizedDraft.departure.isComplete)
                 }
@@ -143,6 +164,14 @@ private struct TripFlightForm: View {
             .alert("Couldn’t Save Flights", isPresented: $showSaveError) {
                 Button("OK", role: .cancel) {}
             }
+        }
+    }
+
+    private func finish(_ saved: Bool) {
+        if saved {
+            dismiss()
+        } else {
+            showSaveError = true
         }
     }
 

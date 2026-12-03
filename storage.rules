@@ -1,0 +1,8 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /resort-covers/{name} {
+      allow get: if resource.contentType == 'image/jpeg' && name.matches('(alyeska-resort|big-bear-mountain-resort|crystal-mountain|cypress-mountain|heavenly|june-mountain|kirkwood|mammoth-mountain|mt-bachelor|northstar-california|palisades-tahoe|panorama-mountain-resort|red-mountain|revelstoke-mountain-resort|sierra-at-tahoe|silverstar-mountain-resort|snow-valley|stevens-pass|sun-peaks-resort|the-summit-at-snoqualmie|whistler-blackcomb)[.]jpg');
+    }
+  }
+}

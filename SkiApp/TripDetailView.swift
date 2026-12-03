@@ -7,17 +7,25 @@ struct TripDetailView: View {
     @AppStorage("displayName") private var displayName = ""
     @State private var trip: SkiTrip
     let onSaveTrip: (SkiTrip) -> Bool
+    let onDeleteTrip: (SkiTrip.ID) -> Bool
 
     @State private var selectedSection: TripSection = .event
     @State private var showAddParticipant = false
+    @State private var confirmDeletion = false
+    @State private var showDeleteError = false
     @State private var showEditTrip = false
     @State private var showParticipantCosts = false
     @State private var participantName = ""
     @State private var showSaveError = false
 
-    init(trip: SkiTrip, onSaveTrip: @escaping (SkiTrip) -> Bool) {
+    init(
+        trip: SkiTrip,
+        onSaveTrip: @escaping (SkiTrip) -> Bool,
+        onDeleteTrip: @escaping (SkiTrip.ID) -> Bool
+    ) {
         _trip = State(initialValue: trip)
         self.onSaveTrip = onSaveTrip
+        self.onDeleteTrip = onDeleteTrip
     }
 
     private var participants: [TripParticipant] { trip.participants ?? [] }
@@ -78,41 +86,13 @@ struct TripDetailView: View {
             TripFormView(trip: trip, onSave: persistTrip)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            sectionSelector
+            TripSectionSelector(selectedSection: $selectedSection)
         }
-    }
-
-    private var sectionSelector: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 0) {
-                ForEach(TripSection.allCases) { section in
-                    Button {
-                        selectedSection = section
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: section.icon)
-                                .font(.body)
-                                .accessibilityHidden(true)
-                            Text(LocalizedStringKey(section.rawValue))
-                                .font(.caption2)
-                                .multilineTextAlignment(.center)
-                        }
-                        .foregroundStyle(selectedSection == section ? Color.accentColor : .secondary)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
-                }
-            }
-        }
-        .background(.bar)
     }
 
     private var eventPage: some View {
         List {
-            TripCoverView(trip: trip)
+            TripCoverView(resort: trip.resort, isBreckenridge: trip.isBreckenridge)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -186,7 +166,7 @@ struct TripDetailView: View {
                 .buttonStyle(.borderless)
 
                 ShareLink(item: trip.invitation, subject: Text(trip.name)) {
-                    Label("Invite People", systemImage: "square.and.arrow.up")
+                    Label("Share Trip Details", systemImage: "square.and.arrow.up")
                 }
             } header: {
                 HStack {
@@ -201,12 +181,22 @@ struct TripDetailView: View {
                     Text(trip.notes)
                 }
             }
+
+            Section {
+                Button(role: .destructive) {
+                    confirmDeletion = true
+                } label: {
+                    Label("Delete Trip", systemImage: "trash")
+                }
+            }
         }
+        .peakPageBackground()
         .sheet(isPresented: $showParticipantCosts) {
             NavigationStack {
                 List {
                     costRow("Your Share", amount: individualCost, icon: "person.crop.circle")
                 }
+                .peakPageBackground()
                 .navigationTitle("Participant Cost Preview")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -216,6 +206,17 @@ struct TripDetailView: View {
                 }
             }
             .presentationDetents([.medium, .large])
+        }
+        .alert("Delete Trip?", isPresented: $confirmDeletion) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Trip", role: .destructive) {
+                showDeleteError = !onDeleteTrip(trip.id)
+            }
+        } message: {
+            Text("This removes the trip and its details from this device.")
+        }
+        .alert("Couldn’t Delete Trip", isPresented: $showDeleteError) {
+            Button("OK", role: .cancel) {}
         }
         .alert("Add Participant", isPresented: $showAddParticipant) {
             TextField("Name", text: $participantName)
@@ -268,11 +269,12 @@ struct TripDetailView: View {
     }
 }
 
-private struct ParticipantSportBadge<Editor: View>: View {
+struct ParticipantSportBadge<Editor: View>: View {
     let name: String
     let skiing: SkiLevel?
     let snowboarding: SkiLevel?
     let legacyLevel: SkiLevel?
+    var allowsEditing = true
     @ViewBuilder let editor: () -> Editor
     @State private var isEditing = false
 
@@ -291,19 +293,28 @@ private struct ParticipantSportBadge<Editor: View>: View {
                 Image(systemName: "figure.snowboarding")
                     .accessibilityLabel("Snowboarding")
             }
-            Button {
-                isEditing = true
-            } label: {
-                SkiLevelSymbol(level: level)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+            if allowsEditing {
+                Button {
+                    isEditing = true
+                } label: {
+                    levelSymbol
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Sport Levels")
+                .accessibilityValue(Text(LocalizedStringKey(level?.title ?? "Not set")))
+                .accessibilityHint("Edit sport levels")
+            } else if level != nil {
+                levelSymbol
+                    .accessibilityLabel(Text(LocalizedStringKey(level?.title ?? "Not set")))
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Sport Levels")
-            .accessibilityValue(Text(LocalizedStringKey(level?.title ?? "Not set")))
-            .accessibilityHint("Edit sport levels")
         }
         .sheet(isPresented: $isEditing, content: editor)
+    }
+
+    private var levelSymbol: some View {
+        SkiLevelSymbol(level: level)
     }
 }
 
@@ -328,6 +339,7 @@ private struct ParticipantSportsForm: View {
                 SportLevelPicker(title: "Skiing Level", selection: $skiing)
                 SportLevelPicker(title: "Snowboarding Level", selection: $snowboarding)
             }
+            .peakPageBackground()
             .navigationTitle(participant.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

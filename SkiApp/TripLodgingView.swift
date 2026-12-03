@@ -5,6 +5,7 @@ struct TripLodgingView: View {
     let onSave: (TripLodging) -> Bool
 
     @Environment(\.locale) private var locale
+    @Environment(\.sharedPlanningAccess) private var access
     @State private var isEditing = false
 
     var body: some View {
@@ -61,13 +62,16 @@ struct TripLodgingView: View {
                 ContentUnavailableView {
                     Label("No lodging added", systemImage: "bed.double")
                 } actions: {
-                    Button("Add Lodging") { isEditing = true }
-                        .buttonStyle(.borderedProminent)
+                    if access?.isOrganizer != false {
+                        Button("Add Lodging") { isEditing = true }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
             }
         }
+        .peakPageBackground()
         .toolbar {
-            if trip.lodging != nil {
+            if trip.lodging != nil && access?.isOrganizer != false {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Edit") { isEditing = true }
                 }
@@ -148,6 +152,7 @@ private struct TripLodgingForm: View {
                     TextField("Parking, check-in instructions, or other details", text: $draft.notes, axis: .vertical)
                 }
             }
+            .peakPageBackground()
             .navigationTitle(Text(isNew ? "Add Lodging" : "Edit Lodging"))
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: draft.checkIn) {

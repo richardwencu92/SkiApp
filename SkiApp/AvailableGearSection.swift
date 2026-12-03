@@ -4,8 +4,9 @@ struct AvailableGearSection: View {
     let trip: SkiTrip
     let onSave: ([TripGearOffer]) -> Bool
 
+    @Environment(\.sharedPlanningAccess) private var access
     @AppStorage("displayName") private var displayName = ""
-    @State private var isAdding = false
+    @State private var editor: GearOfferEditor?
     @State private var showSaveError = false
 
     private var offers: [TripGearOffer] { trip.gearOffers ?? [] }
@@ -27,16 +28,25 @@ struct AvailableGearSection: View {
             }
 
             Button("Offer Gear", systemImage: "plus.circle") {
-                isAdding = true
+                editor = GearOfferEditor(offer: nil)
             }
         } header: {
             Text("Available Gear")
         } footer: {
-            Text("Offers and claims are saved on this device.")
+            if access == nil {
+                Text("Offers and claims are saved on this device.")
+            }
         }
-        .sheet(isPresented: $isAdding) {
-            GearOfferForm(people: people, defaultLender: trip.id) { offer in
-                onSave(offers + [offer])
+        .sheet(item: $editor) { editor in
+            GearOfferForm(people: people.filter { canManage($0.id) }, defaultLender: trip.id, existing: editor.offer) { offer in
+                guard let existing = editor.offer else { return onSave(offers + [offer]) }
+                guard let index = offers.firstIndex(where: { $0.id == existing.id }),
+                      canManage(offers[index].offeredBy) else { return false }
+                var revised = offers
+                var updated = offer
+                updated.claimedBy = revised[index].claimedBy
+                revised[index] = updated
+                return onSave(revised)
             }
         }
         .alert("Couldn’t Save Gear Claim", isPresented: $showSaveError) {
@@ -45,7 +55,7 @@ struct AvailableGearSection: View {
     }
 
     private func offerRow(_ offer: TripGearOffer) -> some View {
-        let eligiblePeople = people.filter { $0.id != offer.offeredBy }
+        let eligiblePeople = people.filter { $0.id != offer.offeredBy && canManage($0.id) }
 
         return VStack(alignment: .leading, spacing: 6) {
             Label(offer.item, systemImage: "shippingbox")
@@ -58,18 +68,27 @@ struct AvailableGearSection: View {
                 Text(offer.details)
             }
 
+            if access != nil && canManage(offer.offeredBy) {
+                Button("Edit Gear Offer", systemImage: "pencil") {
+                    editor = GearOfferEditor(offer: offer)
+                }
+                .buttonStyle(.borderless)
+            }
+
             if let claimant = offer.claimedBy {
                 Text("Claimed by \(personName(claimant))")
                     .font(.subheadline.weight(.medium))
-                Button("Release Claim") {
-                    updateClaim(for: offer.id, claimant: nil)
+                if canManage(claimant) {
+                    Button("Release Claim") {
+                        updateClaim(for: offer.id, claimant: nil)
+                    }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
-            } else if eligiblePeople.isEmpty {
+            } else if eligiblePeople.isEmpty && access == nil {
                 Text("Add another participant to try claiming gear.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            } else {
+            } else if !eligiblePeople.isEmpty {
                 Menu("Claim Gear", systemImage: "hand.raised") {
                     ForEach(eligiblePeople) { person in
                         Button {
@@ -85,6 +104,10 @@ struct AvailableGearSection: View {
         .padding(.vertical, 4)
     }
 
+    private func canManage(_ id: UUID) -> Bool {
+        access?.isOrganizer != false || id == trip.id
+    }
+
     private func personName(_ id: UUID) -> Text {
         people.first { $0.id == id }?.label ?? Text("Unknown participant")
     }
@@ -95,6 +118,12 @@ struct AvailableGearSection: View {
         updated[index].claimedBy = claimant
         showSaveError = !onSave(updated)
     }
+}
+
+private struct GearOfferEditor: Identifiable {
+    let offer: TripGearOffer?
+    var id: UUID { offer?.id ?? draftID }
+    private let draftID = UUID()
 }
 
 private struct GearPerson: Identifiable {
@@ -112,12 +141,16 @@ private struct GearOfferForm: View {
     @State private var showSaveError = false
 
     let people: [GearPerson]
+    let existing: TripGearOffer?
     let onSave: (TripGearOffer) -> Bool
 
-    init(people: [GearPerson], defaultLender: UUID, onSave: @escaping (TripGearOffer) -> Bool) {
+    init(people: [GearPerson], defaultLender: UUID, existing: TripGearOffer?, onSave: @escaping (TripGearOffer) -> Bool) {
         self.people = people
         self.onSave = onSave
-        _lender = State(initialValue: defaultLender)
+        self.existing = existing
+        _item = State(initialValue: existing?.item ?? "")
+        _details = State(initialValue: existing?.details ?? "")
+        _lender = State(initialValue: existing?.offeredBy ?? defaultLender)
     }
 
     private var itemName: String { item.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -127,13 +160,20 @@ private struct GearOfferForm: View {
             Form {
                 TextField("Gear name", text: $item)
                 TextField("Size or other details", text: $details, axis: .vertical)
-                Picker("Offered by", selection: $lender) {
-                    ForEach(people) { person in
-                        person.label.tag(person.id)
+                if existing == nil {
+                    if people.count == 1, let person = people.first {
+                        LabeledContent("Offered by") { person.label }
+                    } else {
+                        Picker("Offered by", selection: $lender) {
+                            ForEach(people) { person in
+                                person.label.tag(person.id)
+                            }
+                        }
                     }
                 }
             }
-            .navigationTitle("Offer Gear")
+            .peakPageBackground()
+            .navigationTitle(existing == nil ? Text("Offer Gear") : Text("Edit Gear Offer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -141,11 +181,9 @@ private struct GearOfferForm: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let offer = TripGearOffer(
-                            item: itemName,
-                            details: details.trimmingCharacters(in: .whitespacesAndNewlines),
-                            offeredBy: lender
-                        )
+                        var offer = existing ?? TripGearOffer(item: "", details: "", offeredBy: lender)
+                        offer.item = itemName
+                        offer.details = details.trimmingCharacters(in: .whitespacesAndNewlines)
                         if onSave(offer) {
                             dismiss()
                         } else {

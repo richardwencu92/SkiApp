@@ -70,7 +70,7 @@ struct BreckenridgeSnowView: View {
                 .font(.caption.weight(.semibold))
             Image(systemName: isUnavailable ? "mountain.2.fill" : (day?.condition.icon ?? "cloud"))
                 .font(.title3)
-                .foregroundStyle(isUnavailable ? Color.secondary : Color.indigo)
+                .foregroundStyle(isUnavailable ? Color.secondary : PeakTheme.accent)
                 .accessibilityHidden(true)
 
             if let temperature = day?.temperature {
@@ -93,7 +93,7 @@ struct BreckenridgeSnowView: View {
         .padding(.horizontal, 4)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 101, alignment: .top)
-        .background((isUnavailable ? Color.gray : .indigo).opacity(0.09), in: .rect(cornerRadius: 11))
+        .background((isUnavailable ? Color.gray : PeakTheme.accent).opacity(0.09), in: .rect(cornerRadius: 11))
         .accessibilityElement(children: .combine)
     }
 

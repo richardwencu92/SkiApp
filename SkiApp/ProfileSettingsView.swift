@@ -85,11 +85,14 @@ struct ProfileSettingsView: View {
                     Picker("App Language", selection: $language) {
                         Text(verbatim: "English").tag("en")
                         Text(verbatim: "简体中文").tag("zh-Hans")
+                        Text(verbatim: "한국어").tag("ko")
+                        Text(verbatim: "Español").tag("es")
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
             }
+            .peakPageBackground()
             .alert("Couldn’t Complete Google Sign-In", isPresented: $googleAccount.showError) {
                 Button("OK", role: .cancel) {}
             }
@@ -120,7 +123,7 @@ struct ProfileSettingsView: View {
                 Image(systemName: "person.crop.circle.fill")
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PeakTheme.accent)
             }
         }
         .frame(width: 64, height: 64)

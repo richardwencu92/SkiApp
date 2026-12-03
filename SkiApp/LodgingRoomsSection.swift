@@ -5,6 +5,7 @@ struct LodgingRoomsSection: View {
     let rooms: [TripRoom]
     let onSave: ([TripRoom]) -> Bool
 
+    @Environment(\.sharedPlanningAccess) private var access
     @State private var isAdding = false
     @State private var showSaveError = false
 
@@ -19,13 +20,19 @@ struct LodgingRoomsSection: View {
                 roomRow(room)
             }
 
-            Button("Add Room", systemImage: "plus.circle") {
-                isAdding = true
+            if access?.isOrganizer != false {
+                Button("Add Room", systemImage: "plus.circle") {
+                    isAdding = true
+                }
             }
         } header: {
             Text("Rooms")
         } footer: {
-            Text("Each participant can join one room. Assignments are saved on this device.")
+            if access == nil {
+                Text("Each participant can join one room. Assignments are saved on this device.")
+            } else {
+                Text("Each participant can join one room.")
+            }
         }
         .sheet(isPresented: $isAdding) {
             AddRoomForm { room in
@@ -79,6 +86,7 @@ private struct AddRoomForm: View {
                 TextField("Room name", text: $name)
                 Stepper("Beds: \(beds)", value: $beds, in: 1...Int.max)
             }
+            .peakPageBackground()
             .navigationTitle("Add Room")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

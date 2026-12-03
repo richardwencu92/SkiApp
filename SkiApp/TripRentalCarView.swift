@@ -5,6 +5,7 @@ struct TripRentalCarView: View {
     let onSave: ([TripRental]) -> Bool
 
     @Environment(\.locale) private var locale
+    @Environment(\.sharedPlanningAccess) private var access
     @State private var editor: TripRental?
     @State private var showAssignmentError = false
 
@@ -26,13 +27,17 @@ struct TripRentalCarView: View {
             Section {
                 ForEach(rentals) { rental in
                     VStack(alignment: .leading, spacing: 6) {
-                        Button {
-                            editor = rental
-                        } label: {
+                        if canEdit(rental) {
+                            Button {
+                                editor = rental
+                            } label: {
+                                rentalRow(rental)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityHint("Edit rental")
+                        } else {
                             rentalRow(rental)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityHint("Edit rental")
 
                         TripSeatControls(
                             trip: trip,
@@ -51,8 +56,10 @@ struct TripRentalCarView: View {
                     .padding(.vertical, 4)
                 }
 
-                Button("Add Rental Car", systemImage: "plus") {
-                    editor = TripRental(driver: "", vehicleType: "", seats: 4)
+                if access?.ownedRentalIDs.isEmpty != false {
+                    Button("Add Rental Car", systemImage: "plus") {
+                        editor = TripRental(driver: access?.displayName ?? "", vehicleType: "", seats: 4)
+                    }
                 }
             } header: {
                 Text("Drivers")
@@ -64,11 +71,17 @@ struct TripRentalCarView: View {
                 participantCount: trip.participantCount
             )
         }
+        .peakPageBackground()
         .alert("Couldn’t Save Rental Cars", isPresented: $showAssignmentError) {
             Button("OK", role: .cancel) {}
         }
         .sheet(item: $editor) { rental in
-            TripRentalForm(rental: rental, locale: locale, isNew: !rentals.contains { $0.id == rental.id }) { updated in
+            TripRentalForm(
+                rental: rental,
+                locale: locale,
+                isNew: !rentals.contains { $0.id == rental.id },
+                lockedDriver: access?.lockedRentalDrivers[rental.id] ?? (access?.isOrganizer == false ? access?.displayName : nil)
+            ) { updated in
                 var revised = rentals
                 if let index = revised.firstIndex(where: { $0.id == rental.id }) {
                     if let updated {
@@ -77,11 +90,17 @@ struct TripRentalCarView: View {
                         revised.remove(at: index)
                     }
                 } else if let updated {
+                    guard access?.ownedRentalIDs.isEmpty != false else { return false }
                     revised.append(updated)
                 }
                 return onSave(revised)
             }
         }
+    }
+
+    private func canEdit(_ rental: TripRental) -> Bool {
+        guard let access else { return true }
+        return access.isOrganizer || access.ownedRentalIDs.contains(rental.id)
     }
 
     private func rentalRow(_ rental: TripRental) -> some View {
@@ -92,14 +111,16 @@ struct TripRentalCarView: View {
                 Spacer()
                 Text("\(rental.seats) seats")
                     .foregroundStyle(.secondary)
-                Image(systemName: "pencil")
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
+                if canEdit(rental) {
+                    Image(systemName: "pencil")
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                }
             }
 
             Label(rental.vehicleType, systemImage: "car.side.fill")
                 .font(.subheadline)
-            if let cost = rental.costCents {
+            if access?.isOrganizer != false, let cost = rental.costCents {
                 Text(TripCost.amount(cost).formatted(.currency(code: "USD").locale(locale)))
                     .font(.subheadline)
             }
@@ -132,19 +153,21 @@ private struct TripRentalForm: View {
     @State private var showSaveError = false
 
     let isNew: Bool
+    let lockedDriver: String?
     let onSave: (TripRental?) -> Bool
 
-    init(rental: TripRental, locale: Locale, isNew: Bool, onSave: @escaping (TripRental?) -> Bool) {
+    init(rental: TripRental, locale: Locale, isNew: Bool, lockedDriver: String?, onSave: @escaping (TripRental?) -> Bool) {
         _draft = State(initialValue: rental)
         _cost = State(initialValue: TripCost.input(rental.costCents, locale: locale))
         self.locale = locale
         self.isNew = isNew
+        self.lockedDriver = lockedDriver
         self.onSave = onSave
     }
 
     private var normalizedDraft: TripRental {
         var rental = draft
-        rental.driver = rental.driver.trimmingCharacters(in: .whitespacesAndNewlines)
+        rental.driver = lockedDriver ?? rental.driver.trimmingCharacters(in: .whitespacesAndNewlines)
         rental.vehicleType = rental.vehicleType.trimmingCharacters(in: .whitespacesAndNewlines)
         rental.isSample = false
         rental.costCents = TripCost.cents(from: cost, locale: locale)
@@ -155,7 +178,11 @@ private struct TripRentalForm: View {
         NavigationStack {
             Form {
                 Section("Vehicle") {
-                    TextField("Driver", text: $draft.driver)
+                    if let lockedDriver {
+                        LabeledContent("Driver", value: lockedDriver)
+                    } else {
+                        TextField("Driver", text: $draft.driver)
+                    }
                     TextField("Vehicle type", text: $draft.vehicleType)
                     Stepper("Passenger seats: \(draft.seats)", value: $draft.seats, in: (draft.passengerIDs?.count ?? 0)...15)
                 }
@@ -168,6 +195,7 @@ private struct TripRentalForm: View {
                     Button("Remove Rental Car", role: .destructive) { finish(with: nil) }
                 }
             }
+            .peakPageBackground()
             .navigationTitle(Text(isNew ? "Add Rental Car" : "Edit Rental Car"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -2,10 +2,11 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(\.locale) private var locale
+    @EnvironmentObject private var account: GoogleAccount
+    @StateObject private var sharedFeed = SharedTripFeed()
     @AppStorage("skiTrips") private var savedTrips = Data()
     @State private var isCreatingTrip = false
     @State private var isShowingCalendar = false
-    @State private var isShowingSharedTrips = false
     @State private var tripPath: [SkiTrip.ID] = []
     @State private var didChooseLaunchTrip = false
 
@@ -15,19 +16,24 @@ struct ContentView: View {
     }
 
     var body: some View {
-        let sortedTrips = trips
+        let sharedTrips = sharedFeed.trips
+        let sortedTrips = (trips + sharedTrips.map(\.preview)).sorted { $0.startDate < $1.startDate }
         return NavigationStack(path: $tripPath) {
             List {
-                if sortedTrips.isEmpty {
+                if let error = sharedFeed.error {
+                    Section {
+                        Text(error).foregroundStyle(.secondary)
+                        Button("Try Again") { sharedFeed.start(account.sharedTripStore) }
+                    }
+                }
+
+                if sortedTrips.isEmpty && sharedFeed.loading && account.sharedTripStore != nil {
+                    ProgressView()
+                } else if sortedTrips.isEmpty {
                     ContentUnavailableView {
                         Label("No ski trips yet", systemImage: "mountain.2")
                     } description: {
                         Text("Pick a resort and dates, then invite your group.")
-                    } actions: {
-                        Button("Create a Trip", systemImage: "plus") {
-                            isCreatingTrip = true
-                        }
-                        .buttonStyle(.borderedProminent)
                     }
                     .listRowBackground(Color.clear)
                 }
@@ -37,34 +43,35 @@ struct ContentView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
                             if expanded {
-                                TripCoverView(trip: trip, height: 145)
+                                TripCoverView(resort: trip.resort, height: 145, isBreckenridge: trip.isBreckenridge)
                                     .buttonStyle(.borderless)
                             }
                             NavigationLink(value: trip.id) {
-                                tripPreview(trip, expanded: expanded)
+                                tripPreview(trip, expanded: expanded, sharedMemberCount: sharedTrips.first { $0.previewID == trip.id }?.memberIDs.count)
                             }
                         }
+                        .listRowBackground(expanded ? PeakTheme.highlight : Color(uiColor: .secondarySystemGroupedBackground))
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .peakPageBackground()
             .navigationDestination(for: SkiTrip.ID.self) { tripID in
-                if let trip = sortedTrips.first(where: { $0.id == tripID }) {
-                    TripDetailView(trip: trip, onSaveTrip: updateTrip)
+                if let trip = sharedTrips.first(where: { $0.previewID == tripID }),
+                   let store = account.sharedTripStore {
+                    SharedTripDetail(trip: trip, store: store)
+                } else if let trip = trips.first(where: { $0.id == tripID }) {
+                    TripDetailView(trip: trip, onSaveTrip: updateTrip, onDeleteTrip: deleteTrip)
                 }
             }
             .navigationTitle("Ski Trips")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Create a Trip", systemImage: "plus") {
+                    Button("Join or Create a Trip", systemImage: "plus") {
                         isCreatingTrip = true
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Shared Trips", systemImage: "person.2") {
-                        isShowingSharedTrips = true
-                    }
-                    .labelStyle(.iconOnly)
                     Button("Trip Calendar", systemImage: "calendar") {
                         isShowingCalendar = true
                     }
@@ -73,10 +80,7 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $isCreatingTrip) {
-                TripFormView(onSave: addTrip)
-            }
-            .sheet(isPresented: $isShowingSharedTrips) {
-                SharedTripsView()
+                TripActionsView()
             }
             .sheet(isPresented: $isShowingCalendar) {
                 TripCalendarView(trips: sortedTrips) { tripID in
@@ -85,17 +89,30 @@ struct ContentView: View {
                 }
             }
         }
-        .task {
-            guard !didChooseLaunchTrip else { return }
-            didChooseLaunchTrip = true
-            let today = Calendar.current.startOfDay(for: .now)
-            if tripPath.isEmpty, let nextTrip = sortedTrips.first(where: { $0.endDate >= today }) {
-                tripPath = [nextTrip.id]
+        .task(id: account.sharedTripStore?.userID) {
+            tripPath.removeAll { path in sharedFeed.trips.contains { $0.previewID == path } }
+            sharedFeed.start(account.sharedTripStore)
+            if account.sharedTripStore == nil && !trips.isEmpty {
+                chooseLaunchTrip(from: trips)
+            }
+        }
+        .onChange(of: sharedFeed.loading) {
+            if !sharedFeed.loading, account.sharedTripStore != nil {
+                chooseLaunchTrip(from: sortedTrips)
             }
         }
     }
 
-    private func tripPreview(_ trip: SkiTrip, expanded: Bool) -> some View {
+    private func chooseLaunchTrip(from trips: [SkiTrip]) {
+        guard !didChooseLaunchTrip else { return }
+        didChooseLaunchTrip = true
+        let today = Calendar.current.startOfDay(for: .now)
+        if tripPath.isEmpty, !isCreatingTrip, let nextTrip = trips.first(where: { $0.endDate >= today }) {
+            tripPath = [nextTrip.id]
+        }
+    }
+
+    private func tripPreview(_ trip: SkiTrip, expanded: Bool, sharedMemberCount: Int?) -> some View {
         VStack(alignment: .leading, spacing: expanded ? 8 : 5) {
             Text(trip.name)
                 .font(expanded ? .title3.weight(.semibold) : .headline)
@@ -108,7 +125,11 @@ struct ContentView: View {
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
                     Label {
-                        Text("\(trip.goingCount) going")
+                        if let sharedMemberCount {
+                            Text("\(sharedMemberCount) participants")
+                        } else {
+                            Text("\(trip.goingCount) going")
+                        }
                     } icon: {
                         Image(systemName: "person.2")
                     }
@@ -148,10 +169,12 @@ struct ContentView: View {
         }
     }
 
-    private func addTrip(_ trip: SkiTrip) -> Bool {
+    private func deleteTrip(_ tripID: SkiTrip.ID) -> Bool {
         do {
-            let existing = savedTrips.isEmpty ? [] : try JSONDecoder().decode([SkiTrip].self, from: savedTrips)
-            savedTrips = try JSONEncoder().encode(existing + [trip])
+            let existing = try JSONDecoder().decode([SkiTrip].self, from: savedTrips)
+            let remaining = try JSONEncoder().encode(existing.filter { $0.id != tripID })
+            tripPath.removeAll { $0 == tripID }
+            savedTrips = remaining
             return true
         } catch {
             return false
@@ -187,13 +210,12 @@ struct TripFormView: View {
             Form {
                 Section("Trip Details") {
                     TextField("Trip name", text: $draft.name)
-                    TextField("Ski resort", text: $draft.resort)
+                    ResortField(resort: $draft.resort)
                 }
 
                 if !isEditing {
                     Section("Dates") {
-                        DatePicker("Start", selection: $draft.startDate, displayedComponents: .date)
-                        DatePicker("End", selection: $draft.endDate, in: draft.startDate..., displayedComponents: .date)
+                        TripDateRangeField(start: $draft.startDate, end: $draft.endDate)
                     }
                 }
 
@@ -201,11 +223,9 @@ struct TripFormView: View {
                     TextField("Meeting spot, lodging, or other details", text: $draft.notes, axis: .vertical)
                 }
             }
+            .peakPageBackground()
             .navigationTitle(Text(isEditing ? "Edit Trip" : "New Ski Trip"))
             .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: draft.startDate) {
-                draft.endDate = max(draft.startDate, draft.endDate)
-            }
             .alert("Couldn’t Save Trip", isPresented: $showSaveError) {
                 Button("OK", role: .cancel) {}
             }
