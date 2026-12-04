@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 
 struct ResortField: View {
@@ -27,51 +28,17 @@ private struct ResortPicker: View {
     @State private var customName = ""
     @State private var showingCustomEntry = false
 
-    private struct Resort: Identifiable {
-        let name: String
-        let region: String
-
-        var id: String { name }
-    }
-
-    private let epic: [Resort] = [
-        Resort(name: "Heavenly", region: "CA / NV"),
-        Resort(name: "Kirkwood", region: "CA"),
-        Resort(name: "Northstar California", region: "CA"),
-        Resort(name: "Stevens Pass", region: "WA"),
-        Resort(name: "Whistler Blackcomb", region: "BC"),
-    ]
-
-    private let ikon: [Resort] = [
-        Resort(name: "Alyeska Resort", region: "AK"),
-        Resort(name: "Big Bear Mountain Resort", region: "CA"),
-        Resort(name: "Crystal Mountain", region: "WA"),
-        Resort(name: "Cypress Mountain", region: "BC"),
-        Resort(name: "June Mountain", region: "CA"),
-        Resort(name: "Mammoth Mountain", region: "CA"),
-        Resort(name: "Mt. Bachelor", region: "OR"),
-        Resort(name: "Palisades Tahoe", region: "CA"),
-        Resort(name: "Panorama Mountain Resort", region: "BC"),
-        Resort(name: "RED Mountain", region: "BC"),
-        Resort(name: "Revelstoke Mountain Resort", region: "BC"),
-        Resort(name: "Sierra-at-Tahoe", region: "CA"),
-        Resort(name: "SilverStar Mountain Resort", region: "BC"),
-        Resort(name: "Snow Valley", region: "CA"),
-        Resort(name: "Sun Peaks Resort", region: "BC"),
-        Resort(name: "The Summit at Snoqualmie", region: "WA"),
-    ]
-
     private var trimmedCustomName: String {
         customName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
         List {
-            resortSection("Epic Pass", resorts: epic)
-            resortSection("Ikon Pass", resorts: ikon)
+            resortSection("Epic Pass", resorts: ResortCatalog.epic)
+            resortSection("Ikon Pass", resorts: ResortCatalog.ikon)
             Section {
                 Button("Enter resort manually") {
-                    let isListed = (epic + ikon).contains { $0.name == selection }
+                    let isListed = (ResortCatalog.epic + ResortCatalog.ikon).contains { $0.name == selection }
                     customName = isListed ? "" : selection
                     showingCustomEntry = true
                 }
@@ -92,10 +59,11 @@ private struct ResortPicker: View {
     }
 
     @ViewBuilder
-    private func resortSection(_ title: LocalizedStringKey, resorts: [Resort]) -> some View {
+    private func resortSection(_ title: LocalizedStringKey, resorts: [ListedSkiResort]) -> some View {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches = resorts.filter {
-            query.isEmpty || $0.name.localizedStandardContains(query) || $0.region.localizedStandardContains(query)
+            query.isEmpty || $0.name.localizedStandardContains(query) || $0.region.localizedStandardContains(query) ||
+                $0.aliases.contains { $0.localizedStandardContains(query) }
         }
         if !matches.isEmpty {
             Section(title) {
@@ -127,5 +95,45 @@ private struct ResortPicker: View {
     private func select(_ name: String) {
         selection = name
         dismiss()
+    }
+}
+
+struct ResortDetailRows: View {
+    let resort: String
+    @State private var resolvedRegion: String?
+
+    var body: some View {
+        Label {
+            Text((ResortCatalog.region(for: resort) ?? resolvedRegion).map { "\(resort), \($0)" } ?? resort)
+        } icon: {
+            Image(systemName: "mountain.2")
+        }
+        .task(id: resort) {
+            resolvedRegion = nil
+            guard ResortCatalog.region(for: resort) == nil,
+                  let match = try? await ResortCatalog.findResort(resort),
+                  !Task.isCancelled else { return }
+            resolvedRegion = match.placemark.administrativeArea
+        }
+
+        if let url = ResortCatalog.trailMap(for: resort) {
+            Link(destination: url) {
+                Label("Trail Map", systemImage: "map")
+            }
+        } else {
+            if let url = trailMapSearchURL {
+                Link(destination: url) {
+                    Label("Find Trail Map", systemImage: "map")
+                }
+            }
+        }
+    }
+    private var trailMapSearchURL: URL? {
+        var search = URLComponents()
+        search.scheme = "https"
+        search.host = "www.google.com"
+        search.path = "/search"
+        search.queryItems = [URLQueryItem(name: "q", value: resort + " ski resort official trail map")]
+        return search.url
     }
 }

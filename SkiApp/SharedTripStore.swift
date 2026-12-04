@@ -11,11 +11,13 @@ struct SharedTrip: Codable, Identifiable {
     var organizerID: String
     var memberIDs: [String]
     var capacity: Int? = nil
+    var cover: String? = nil
+    var finalizedCosts: FinalizedTripCosts? = nil
 
     var previewID: UUID { UUID(uuidString: id) ?? SharedTripPlanning.personID(id) }
 
     var preview: SkiTrip {
-        SkiTrip(id: previewID, name: name, resort: resort, startDate: startDate, endDate: endDate, notes: notes)
+        SkiTrip(id: previewID, name: name, resort: resort, startDate: startDate, endDate: endDate, notes: notes, capacity: capacity, finalizedCosts: finalizedCosts)
     }
 
     var details: [String: Any] {
@@ -36,11 +38,14 @@ enum SharedRSVP: String, Codable {
     case going
     case declined
 
+    // Keep the existing wire value readable by earlier app builds.
+    static let choices: [Self] = [.going, .invited, .declined]
+
     var title: String {
         switch self {
-        case .invited: "Invited"
+        case .invited: "Maybe"
         case .going: "Going"
-        case .declined: "Can’t make it"
+        case .declined: "Can’t go"
         }
     }
 }
@@ -52,6 +57,72 @@ struct SharedTripMember: Codable, Identifiable {
     let inviteCode: String
     var skiingLevel: String? = nil
     var snowboardingLevel: String? = nil
+}
+
+enum TripInviteCode {
+    private static let alphabet = Array("23456789abcdefghijkmnpqrstuvwxyz")
+
+    static func generateToken() -> String {
+        var generator = SystemRandomNumberGenerator()
+        return String((0..<12).map { _ in alphabet[Int.random(in: alphabet.indices, using: &generator)] })
+    }
+
+    static func displayed(token: String, isText: Bool) -> String {
+        let chars = Array(token.uppercased())
+        let grouped = stride(from: 0, to: chars.count, by: 4).map { start in
+            String(chars[start..<min(start + 4, chars.count)])
+        }.joined(separator: "-")
+        return isText ? "T-\(grouped)" : grouped
+    }
+
+    static func documentID(from enteredCode: String) -> String? {
+        let entered = enteredCode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isText = entered.hasPrefix("t-")
+        let token = (isText ? String(entered.dropFirst(2)) : entered).replacingOccurrences(of: "-", with: "")
+        let isShort = token.count == 12 && token.allSatisfy { alphabet.contains($0) }
+        let isLegacy = token.range(of: #"^[a-z0-9]{32}$"#, options: .regularExpression) != nil
+        guard isShort || isLegacy else { return nil }
+        return isText ? "t-\(token)" : token
+    }
+}
+
+struct TripInviteLink: Identifiable {
+    static let host = "skiapp-6456f.web.app"
+    let code: String
+    var id: String { code }
+
+    init?(url: URL) {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https", components.host == Self.host,
+              components.port == nil, components.user == nil, components.password == nil,
+              components.path == "/join", components.query == nil,
+              let fragment = components.fragment,
+              let code = TripInviteCode.documentID(from: fragment) else { return nil }
+        self.code = code
+    }
+
+    static func url(for code: String) -> URL? {
+        guard let code = TripInviteCode.documentID(from: code) else { return nil }
+        var url = URLComponents()
+        url.scheme = "https"
+        url.host = host
+        url.path = "/join"
+        url.fragment = code
+        return url.url
+    }
+}
+
+struct TripJoinResult {
+    let tripID: String
+    let alreadyJoined: Bool
+}
+
+enum TripJoinError: Error {
+    case invalidCode
+    case expired
+    case full
+    case unavailableTextInvite
+    case unavailableEmailInvite
 }
 
 @MainActor
@@ -83,51 +154,171 @@ struct SharedTripStore {
         }
     }
 
-    func create(_ trip: SharedTrip) async throws {
+    func watchMyRSVP(tripID: String, onChange: @escaping (Result<SharedRSVP?, Error>) -> Void) -> ListenerRegistration {
+        trips.document(tripID).collection("members").document(userID).addSnapshotListener { snapshot, error in
+            onChange(Result {
+                if let error { throw error }
+                guard let snapshot, snapshot.exists else { return nil }
+                return try snapshot.data(as: SharedTripMember.self).status
+            })
+        }
+    }
+
+    func create(_ draft: SharedTrip, coverEdit: TripCoverEdit? = nil) async throws {
+        var trip = draft
         let ref = trips.document(trip.id)
         let batch = db.batch()
+        if let coverEdit {
+            trip.cover = try applyCover(coverEdit, to: ref, batch: batch, replacing: false)
+        }
         batch.setData(try Firestore.Encoder().encode(trip), forDocument: ref)
         try setMember(in: batch, trip: ref, status: .going, code: "")
         try await batch.commit()
     }
 
-    func update(_ trip: SharedTrip) async throws {
-        try await trips.document(trip.id).updateData(trip.details)
+    func update(_ trip: SharedTrip, coverEdit: TripCoverEdit? = nil) async throws {
+        let ref = trips.document(trip.id)
+        let batch = db.batch()
+        var changes = trip.details
+        if let coverEdit {
+            if let reference = try applyCover(coverEdit, to: ref, batch: batch, replacing: true) {
+                changes["cover"] = reference
+            } else {
+                changes["cover"] = FieldValue.delete()
+            }
+        }
+        batch.updateData(changes, forDocument: ref)
+        try await batch.commit()
+    }
+
+    func loadCover(tripID: String, reference: String) async throws -> Data? {
+        let snapshot = try await coverDocument(for: trips.document(tripID)).getDocument()
+        guard snapshot.get("version") as? String == reference else { return nil }
+        return snapshot.get("jpeg") as? Data
+    }
+
+    private func applyCover(_ edit: TripCoverEdit, to trip: DocumentReference, batch: WriteBatch, replacing: Bool) throws -> String? {
+        let photo = coverDocument(for: trip)
+        let jpeg: Data
+        switch edit {
+        case .upload(let data):
+            jpeg = data
+        case .stock(let artwork):
+            guard let data = artwork.jpeg, data.count <= TripCoverEdit.maxUploadBytes else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            jpeg = data
+        case .resortPhoto:
+            if replacing { batch.deleteDocument(photo) }
+            return nil
+        }
+
+        let version = "upload:\(UUID().uuidString.lowercased())"
+        batch.setData(["version": version, "jpeg": jpeg], forDocument: photo)
+        return version
+    }
+
+    private func coverDocument(for trip: DocumentReference) -> DocumentReference {
+        trip.collection("covers").document("image")
+    }
+
+    func finalizeCosts(tripID: String) async throws {
+        let trip = trips.document(tripID)
+        let plan = planningDocument(tripID)
+        _ = try await db.runTransaction { transaction, errorPointer in
+            do {
+                let current = try transaction.getDocument(trip).data(as: SharedTrip.self)
+                let plan = try transaction.getDocument(plan).data(as: SharedTripPlanning.self)
+                let costs = try FinalizedTripCosts(
+                    participantCount: current.memberIDs.count,
+                    lodgingCents: plan.lodging?.costCents,
+                    carCents: TripCost.sumCents(plan.cars.values.flatMap { $0 }.compactMap(\.costCents))
+                )
+                guard current.organizerID == self.userID, costs.hasCosts else {
+                    throw TripCost.FinalizationError.unavailable
+                }
+                transaction.updateData(["finalizedCosts": try Firestore.Encoder().encode(costs)], forDocument: trip)
+            } catch {
+                errorPointer?.pointee = error as NSError
+            }
+            return nil
+        }
+    }
+
+    func delete(_ trip: SharedTrip) async throws {
+        // Remove the trip from every member's query in a single write.
+        try await trips.document(trip.id).updateData([
+            "deletedAt": FieldValue.serverTimestamp(),
+            "memberIDs": [String](),
+        ])
+    }
+
+    func leave(tripID: String) async throws {
+        let uid = userID
+        let trip = trips.document(tripID)
+        let member = trip.collection("members").document(uid)
+        let planning = planningDocument(tripID)
+        _ = try await db.runTransaction { transaction, errorPointer in
+            do {
+                let hasPlanning = try transaction.getDocument(planning).exists
+                if hasPlanning {
+                    var changes: [AnyHashable: Any] = [
+                        "revision": FieldValue.increment(Int64(1)),
+                    ]
+                    for field in ["flights", "cars", "roomClaims", "carClaims", "gear", "gearClaims"] {
+                        changes[FieldPath([field, uid])] = FieldValue.delete()
+                    }
+                    transaction.updateData(changes, forDocument: planning)
+                }
+                transaction.updateData(["memberIDs": FieldValue.arrayRemove([uid])], forDocument: trip)
+                transaction.deleteDocument(member)
+            } catch {
+                errorPointer?.pointee = error as NSError
+            }
+            return nil
+        }
     }
 
     func invite(email: String, tripID: String) async throws -> String {
-        let code = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        try await invites.document(code).setData([
+        let token = TripInviteCode.generateToken()
+        try await invites.document(token).setData([
             "tripID": tripID,
             "email": email.lowercased(),
             "expiresAt": Date.now.addingTimeInterval(6 * 24 * 60 * 60)
         ])
-        return code
+        return TripInviteCode.displayed(token: token, isText: false)
     }
 
     func textInvite(tripID: String) async throws -> String {
-        let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let token = TripInviteCode.generateToken()
         let code = "t-\(token)"
         try await db.collection("tripTextInvites").document(code).setData([
             "tripID": tripID,
             "expiresAt": Date.now.addingTimeInterval(6 * 24 * 60 * 60),
         ])
-        return code
+        return TripInviteCode.displayed(token: token, isText: true)
     }
 
-    func join(code: String) async throws {
-        guard code.range(of: "^(t-)?[a-z0-9]{32}$", options: .regularExpression) != nil else {
-            throw URLError(.badURL)
+    func join(code enteredCode: String) async throws -> TripJoinResult {
+        guard let code = TripInviteCode.documentID(from: enteredCode) else {
+            throw TripJoinError.invalidCode
         }
         let isTextInvite = code.hasPrefix("t-")
         let inviteRef = (isTextInvite ? db.collection("tripTextInvites") : invites).document(code)
-        let invite = try await inviteRef.getDocument(source: .server)
+        let unavailable: TripJoinError = isTextInvite ? .unavailableTextInvite : .unavailableEmailInvite
+        let invite: DocumentSnapshot
+        do {
+            invite = try await inviteRef.getDocument(source: .server)
+        } catch where (error as? FirestoreErrorCode)?.code == .permissionDenied {
+            let expired = try? await inviteRef.collection("status").document("expired").getDocument(source: .server)
+            throw expired == nil ? unavailable : TripJoinError.expired
+        }
         guard let id = invite.get("tripID") as? String else {
-            throw CocoaError(.fileReadCorruptFile)
+            throw unavailable
         }
 
         if let existing = try? await trips.document(id).getDocument(source: .server), existing.exists {
-            return
+            return TripJoinResult(tripID: id, alreadyJoined: true)
         }
 
         let ref = trips.document(id)
@@ -141,14 +332,37 @@ struct SharedTripStore {
             try await batch.commit()
         } catch {
             // A concurrent attempt by the same person may already have joined the trip.
-            if let existing = try? await ref.getDocument(source: .server), existing.exists { return }
+            if let existing = try? await ref.getDocument(source: .server), existing.exists {
+                return TripJoinResult(tripID: id, alreadyJoined: true)
+            }
+            if (error as? FirestoreErrorCode)?.code == .permissionDenied {
+                let full = try? await inviteRef.collection("status").document("full").getDocument(source: .server)
+                throw full == nil ? unavailable : TripJoinError.full
+            }
             throw error
         }
+        TripHomeReminder.activate(tripID: id, userID: userID)
+        return TripJoinResult(tripID: id, alreadyJoined: false)
     }
 
     func setRSVP(_ status: SharedRSVP, tripID: String, memberID: String) async throws {
         try await trips.document(tripID).collection("members").document(memberID)
             .updateData(["status": status.rawValue])
+    }
+
+    func syncMemberName(tripIDs: [String]) async {
+        for id in tripIDs {
+            guard !Task.isCancelled else { return }
+            let ref = trips.document(id).collection("members").document(userID)
+            do {
+                let member = try await ref.getDocument()
+                guard !Task.isCancelled, member.exists, (member.get("name") as? String) != displayName else { continue }
+                try await ref.updateData(["name": displayName])
+            } catch {
+                // A trip can be removed while its member profiles are syncing.
+                continue
+            }
+        }
     }
 
     func updateSportProfile(tripID: String, skiing: String?, snowboarding: String?) async throws {

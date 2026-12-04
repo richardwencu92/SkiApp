@@ -31,8 +31,6 @@
 "Lodging" = "住宿";
 "Gear" = "装备";
 "Snow Forecast" = "降雪预报";
-"Forecasts are currently available for Breckenridge trips." = "目前仅支持布雷肯里奇的降雪预报。";
-"Breckenridge Snow Forecast" = "布雷肯里奇降雪预报";
 "Official Breckenridge Snow Report" = "布雷肯里奇官方雪况";
 "Modeled snowfall forecast by Open-Meteo" = "降雪预报由 Open-Meteo 提供";
 "Loading forecast" = "正在加载预报";
@@ -249,8 +247,115 @@
 "Add Flights" = "添加航班";
 "Delete Flights" = "删除航班";
 "Participant" = "参加者";
-"Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this code:\n%@" = "加入 Peak Plans 中的%@。在“滑雪行程”中点按 +，选择“加入行程”，然后粘贴此代码：\n%@";
+"Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this code:\n%@" = "加入 Peak Plans 中的%@。在首页点按 +，选择“加入行程”，然后粘贴此代码：\n%@";
 "Invite by Text" = "通过短信邀请";
 "Couldn’t Create Text Invite" = "无法创建短信邀请";
 "Check your connection and try again." = "请检查网络连接并重试。";
-"Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this one-time code:\n%@" = "加入 Peak Plans 中的%@。在“滑雪行程”中点按 +，选择“加入行程”，然后粘贴此一次性代码：\n%@";
+"Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this one-time code:\n%@" = "加入 Peak Plans 中的%@。在首页点按 +，选择“加入行程”，然后粘贴此一次性代码：\n%@";
+"This removes the trip for everyone and disables its invite codes." = "这将从所有参加者的列表中移除该行程，并停用其邀请码。";
+"Skier" = "双板滑雪者";
+"Snowboarder" = "单板滑雪者";
+"Set your sport levels" = "设置你的运动水平";
+"Upcoming Trips" = "即将开始的行程";
+"Past Trips" = "过往行程";
+"No upcoming trips" = "没有即将开始的行程";
+"No past trips yet." = "还没有过往行程。";
+"Paste the invite code from the invitation." = "请粘贴邀请中的邀请码。";
+"This text invite has expired, was used, or the trip was deleted. Ask the organizer for a new invite." = "短信邀请已过期、已被使用，或行程已删除。请向组织者索取新邀请。";
+"Use the Google account the organizer invited. If this is the right account, ask for a new invite." = "请使用组织者邀请的 Google 账号。如果账号正确，请索取新邀请。";
+"Leave Trip" = "退出行程";
+"Leave Trip?" = "退出行程？";
+"Couldn’t Leave Trip" = "无法退出行程";
+"Your travel entries, gear offers, and reservations will be removed from this trip." = "你的交通信息、装备共享和预订将从此行程中移除。";
+"Couldn’t locate this ski resort. Check its name or add a region." = "未能找到此滑雪场。请检查名称或添加地区。";
+"Cover Photo" = "封面照片";
+"Resort Photo" = "滑雪场照片";
+"Uploaded Photo" = "已上传的照片";
+"Upload a Photo" = "上传照片";
+"Use Resort Photo" = "使用滑雪场照片";
+"Preparing photo…" = "正在准备照片…";
+"Stock Photos" = "精选照片";
+"Couldn’t Load Cover Photo" = "无法加载封面照片";
+
+"Couldn’t Save Display Name" = "无法保存显示名称";
+
+"Maybe" = "可能参加";
+"Can’t go" = "无法参加";
+"Trail Map" = "雪道地图";
+"Find Trail Map" = "查找雪道地图";
+"Couldn’t Save RSVP" = "无法保存出席状态";
+"RSVP" = "出席状态";
+
+"Choose Cover Photo" = "选择封面照片";
+"Change Cover Photo" = "更换封面照片";
+
+"Ski Artwork" = "滑雪插画";
+"Powder Turn" = "粉雪转弯";
+"Snowboard Air" = "单板腾空";
+"Snowy Cabin" = "雪中小屋";
+"Red Gondola" = "红色缆车";
+"First Tracks" = "第一道雪痕";
+"Chalet Skis" = "木屋旁的雪板";
+"Winter Road Trip" = "冬日自驾";
+"Pine Run" = "松林滑道";
+"Alpine Aurora" = "高山极光";
+
+"Estimated Cost" = "预估费用";
+"Estimated Total (USD)" = "预估总额（美元）";
+"Capacity not set" = "未设置人数上限";
+"Finalize Costs" = "确认费用";
+"Update Finalized Costs" = "更新已确认的费用";
+"Finalized Cost" = "已确认费用";
+"Split across %lld trip members at finalization." = "按确认时的 %lld 名行程成员均摊。";
+"Estimate based on trip capacity (%lld people)." = "根据行程人数上限（%lld 人）估算。";
+"Estimated Total" = "预估总额";
+"Estimated Per Person" = "人均预估费用";
+"Finalize Costs?" = "确认费用？";
+"Save the current costs and split them across everyone currently in the trip, including the organizer." = "保存当前费用，并由包括组织者在内的现有行程成员均摊。";
+"Couldn’t Finalize Costs" = "无法确认费用";
+
+"Other Airline" = "其他航空公司";
+"Select Airline" = "选择航空公司";
+"Airline name" = "航空公司名称";
+"Select Time" = "选择时间";
+
+"Check-in and Checkout" = "入住和退房";
+
+"Lift Tickets" = "雪票";
+"Day Pass" = "单日票";
+"Rent" = "租赁";
+"Trip Capacity (Required)" = "行程人数上限（必填）";
+
+"Join %@ in Peak Plans:\n%@\n\nInvite code: %@" = "在 Peak Plans 中加入 %1$@：\n%2$@\n\n邀请码：%3$@";
+"Sign in with Google to accept this trip invite." = "使用 Google 登录以接受此行程邀请。";
+
+"Already in this trip" = "已加入此行程";
+"You joined the trip" = "已加入行程";
+"This trip is already on your trip list." = "此行程已在你的行程列表中。";
+"You can find it in your trip list." = "你可以在行程列表中找到它。";
+"Invalid invite code" = "无效的邀请码";
+"Invite expired" = "邀请已过期";
+"Ask the organizer for a new invite." = "请向组织者索取新的邀请。";
+"Trip is full" = "行程人数已满";
+"Ask the organizer if they can make room and try again." = "请联系组织者确认能否增加名额，然后重试。";
+"Invite unavailable" = "邀请不可用";
+"Check your Google account" = "请检查你的 Google 帐号";
+"Couldn’t Join Trip" = "无法加入行程";
+"%@ local time" = "%@ 当地时间";
+
+"Your Plan" = "你的计划";
+"Join a car" = "加入一辆车";
+"Pick a room" = "选择房间";
+"Review gear checklist" = "查看装备清单";
+"Dismiss reminder" = "关闭提醒";
+
+"Host" = "组织者";
+
+"Flight Date" = "航班日期";
+
+"You’re driving" = "你是司机";
+"Add Passenger" = "添加乘客";
+
+"Seat counts include the driver." = "总座位数包括司机。";
+"Total seats: %lld" = "总座位数：%lld";
+"Estimated Cost (Required)" = "预估费用（必填）";

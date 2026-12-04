@@ -4,7 +4,7 @@ struct TripDetailView: View {
     @Environment(\.locale) private var locale
     @AppStorage("profileSkiingLevel") private var profileSkiingLevel: String?
     @AppStorage("profileSnowboardingLevel") private var profileSnowboardingLevel: String?
-    @AppStorage("displayName") private var displayName = ""
+    @EnvironmentObject private var account: GoogleAccount
     @State private var trip: SkiTrip
     let onSaveTrip: (SkiTrip) -> Bool
     let onDeleteTrip: (SkiTrip.ID) -> Bool
@@ -36,7 +36,7 @@ struct TripDetailView: View {
     }
 
     private var individualCost: Decimal? {
-        totalCost.map { $0 / Decimal(trip.participantCount) }
+        totalCost.flatMap { TripCost.perPerson(total: $0, headcount: trip.capacity) }
     }
 
     var body: some View {
@@ -98,23 +98,23 @@ struct TripDetailView: View {
                 .listRowSeparator(.hidden)
 
             Section("Trip Details") {
-                Label(trip.resort, systemImage: "mountain.2")
+                ResortDetailRows(resort: trip.resort)
                 Label(trip.dateLabel(locale: locale), systemImage: "calendar")
-                costRow("Total Cost", amount: totalCost, icon: "dollarsign.circle")
-                costRow("Per Person", amount: individualCost, icon: "person.crop.circle")
+                costRow("Estimated Total", amount: totalCost, icon: "dollarsign.circle")
+                costRow("Estimated Per Person", amount: individualCost, icon: "person.crop.circle")
                 Button("Preview Participant Costs") { showParticipantCosts = true }
                     .buttonStyle(.borderless)
             }
 
-            BreckenridgeSnowView(isSupported: trip.isBreckenridge)
-                .id(trip.isBreckenridge)
+            ResortSnowForecastView(resort: trip.resort)
+                .id(trip.resort)
 
             Section {
                 LabeledContent {
                     Text("Organizer")
                 } label: {
                     ParticipantSportBadge(
-                        name: displayName.trimmingCharacters(in: .whitespacesAndNewlines),
+                        name: account.effectiveDisplayName,
                         skiing: SkiLevel(rawValue: profileSkiingLevel ?? ""),
                         snowboarding: SkiLevel(rawValue: profileSnowboardingLevel ?? ""),
                         legacyLevel: profileSkiingLevel == nil && profileSnowboardingLevel == nil ? trip.organizerLevel : nil
@@ -126,21 +126,21 @@ struct TripDetailView: View {
                 ForEach(participants) { participant in
                     LabeledContent {
                         Menu {
-                            ForEach(TripParticipant.RSVP.allCases, id: \.self) { status in
+                            ForEach(TripParticipant.RSVP.choices, id: \.self) { status in
                                 Button {
                                     updateParticipant(participant.id) { $0.status = status }
                                 } label: {
                                     if status == participant.status {
-                                        Label(LocalizedStringKey(status.rawValue), systemImage: "checkmark")
+                                        Label(LocalizedStringKey(status.title), systemImage: "checkmark")
                                     } else {
-                                        Text(LocalizedStringKey(status.rawValue))
+                                        Text(LocalizedStringKey(status.title))
                                     }
                                 }
                             }
                         } label: {
-                            Text(LocalizedStringKey(participant.status.rawValue))
+                            Text(LocalizedStringKey(participant.status.title))
                         }
-                        .accessibilityLabel("\(participant.name), \(participant.status.rawValue)")
+                        .accessibilityLabel("\(participant.name), \(participant.status.title)")
                         .accessibilityHint("Change RSVP")
                     } label: {
                         ParticipantSportBadge(
@@ -194,7 +194,7 @@ struct TripDetailView: View {
         .sheet(isPresented: $showParticipantCosts) {
             NavigationStack {
                 List {
-                    costRow("Your Share", amount: individualCost, icon: "person.crop.circle")
+                    costRow("Estimated Per Person", amount: individualCost, icon: "person.crop.circle")
                 }
                 .peakPageBackground()
                 .navigationTitle("Participant Cost Preview")
@@ -306,7 +306,8 @@ struct ParticipantSportBadge<Editor: View>: View {
                 .accessibilityValue(Text(LocalizedStringKey(level?.title ?? "Not set")))
                 .accessibilityHint("Edit sport levels")
             } else if level != nil {
-                levelSymbol
+                HStack { levelSymbol }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(LocalizedStringKey(level?.title ?? "Not set")))
             }
         }
@@ -360,6 +361,7 @@ private struct ParticipantSportsForm: View {
 
 struct SkiLevelSymbol: View {
     let level: SkiLevel?
+    var size: CGFloat = 28
 
     var body: some View {
         Group {
@@ -376,7 +378,7 @@ struct SkiLevelSymbol: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }

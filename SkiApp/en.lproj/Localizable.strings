@@ -31,8 +31,6 @@
 "Lodging" = "Lodging";
 "Gear" = "Gear";
 "Snow Forecast" = "Snow Forecast";
-"Forecasts are currently available for Breckenridge trips." = "Forecasts are currently available for Breckenridge trips.";
-"Breckenridge Snow Forecast" = "Breckenridge Snow Forecast";
 "Official Breckenridge Snow Report" = "Official Breckenridge Snow Report";
 "Modeled snowfall forecast by Open-Meteo" = "Modeled snowfall forecast by Open-Meteo";
 "Loading forecast" = "Loading forecast";
@@ -249,8 +247,115 @@
 "Add Flights" = "Add Flights";
 "Delete Flights" = "Delete Flights";
 "Participant" = "Participant";
-"Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this code:\n%@" = "Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this code:\n%@";
+"Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this code:\n%@" = "Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this code:\n%@";
 "Invite by Text" = "Invite by Text";
 "Couldn’t Create Text Invite" = "Couldn’t Create Text Invite";
 "Check your connection and try again." = "Check your connection and try again.";
-"Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this one-time code:\n%@" = "Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this one-time code:\n%@";
+"Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this one-time code:\n%@" = "Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this one-time code:\n%@";
+"This removes the trip for everyone and disables its invite codes." = "This removes the trip for everyone and disables its invite codes.";
+"Skier" = "Skier";
+"Snowboarder" = "Snowboarder";
+"Set your sport levels" = "Set your sport levels";
+"Upcoming Trips" = "Upcoming Trips";
+"Past Trips" = "Past Trips";
+"No upcoming trips" = "No upcoming trips";
+"No past trips yet." = "No past trips yet.";
+"Paste the invite code from the invitation." = "Paste the invite code from the invitation.";
+"This text invite has expired, was used, or the trip was deleted. Ask the organizer for a new invite." = "This text invite has expired, was used, or the trip was deleted. Ask the organizer for a new invite.";
+"Use the Google account the organizer invited. If this is the right account, ask for a new invite." = "Use the Google account the organizer invited. If this is the right account, ask for a new invite.";
+"Leave Trip" = "Leave Trip";
+"Leave Trip?" = "Leave Trip?";
+"Couldn’t Leave Trip" = "Couldn’t Leave Trip";
+"Your travel entries, gear offers, and reservations will be removed from this trip." = "Your travel entries, gear offers, and reservations will be removed from this trip.";
+"Couldn’t locate this ski resort. Check its name or add a region." = "Couldn’t locate this ski resort. Check its name or add a region.";
+"Cover Photo" = "Cover Photo";
+"Resort Photo" = "Resort Photo";
+"Uploaded Photo" = "Uploaded Photo";
+"Upload a Photo" = "Upload a Photo";
+"Use Resort Photo" = "Use Resort Photo";
+"Preparing photo…" = "Preparing photo…";
+"Stock Photos" = "Stock Photos";
+"Couldn’t Load Cover Photo" = "Couldn’t Load Cover Photo";
+
+"Couldn’t Save Display Name" = "Couldn’t Save Display Name";
+
+"Maybe" = "Maybe";
+"Can’t go" = "Can’t go";
+"Trail Map" = "Trail Map";
+"Find Trail Map" = "Find Trail Map";
+"Couldn’t Save RSVP" = "Couldn’t Save RSVP";
+"RSVP" = "RSVP";
+
+"Choose Cover Photo" = "Choose Cover Photo";
+"Change Cover Photo" = "Change Cover Photo";
+
+"Ski Artwork" = "Ski Artwork";
+"Powder Turn" = "Powder Turn";
+"Snowboard Air" = "Snowboard Air";
+"Snowy Cabin" = "Snowy Cabin";
+"Red Gondola" = "Red Gondola";
+"First Tracks" = "First Tracks";
+"Chalet Skis" = "Chalet Skis";
+"Winter Road Trip" = "Winter Road Trip";
+"Pine Run" = "Pine Run";
+"Alpine Aurora" = "Alpine Aurora";
+
+"Estimated Cost" = "Estimated Cost";
+"Estimated Total (USD)" = "Estimated Total (USD)";
+"Capacity not set" = "Capacity not set";
+"Finalize Costs" = "Finalize Costs";
+"Update Finalized Costs" = "Update Finalized Costs";
+"Finalized Cost" = "Finalized Cost";
+"Split across %lld trip members at finalization." = "Split across %lld trip members at finalization.";
+"Estimate based on trip capacity (%lld people)." = "Estimate based on trip capacity (%lld people).";
+"Estimated Total" = "Estimated Total";
+"Estimated Per Person" = "Estimated Per Person";
+"Finalize Costs?" = "Finalize Costs?";
+"Save the current costs and split them across everyone currently in the trip, including the organizer." = "Save the current costs and split them across everyone currently in the trip, including the organizer.";
+"Couldn’t Finalize Costs" = "Couldn’t Finalize Costs";
+
+"Other Airline" = "Other Airline";
+"Select Airline" = "Select Airline";
+"Airline name" = "Airline name";
+"Select Time" = "Select Time";
+
+"Check-in and Checkout" = "Check-in and Checkout";
+
+"Lift Tickets" = "Lift Tickets";
+"Day Pass" = "Day Pass";
+"Rent" = "Rent";
+"Trip Capacity (Required)" = "Trip Capacity (Required)";
+
+"Join %@ in Peak Plans:\n%@\n\nInvite code: %@" = "Join %@ in Peak Plans:\n%@\n\nInvite code: %@";
+"Sign in with Google to accept this trip invite." = "Sign in with Google to accept this trip invite.";
+
+"Already in this trip" = "Already in this trip";
+"You joined the trip" = "You joined the trip";
+"This trip is already on your trip list." = "This trip is already on your trip list.";
+"You can find it in your trip list." = "You can find it in your trip list.";
+"Invalid invite code" = "Invalid invite code";
+"Invite expired" = "Invite expired";
+"Ask the organizer for a new invite." = "Ask the organizer for a new invite.";
+"Trip is full" = "Trip is full";
+"Ask the organizer if they can make room and try again." = "Ask the organizer if they can make room and try again.";
+"Invite unavailable" = "Invite unavailable";
+"Check your Google account" = "Check your Google account";
+"Couldn’t Join Trip" = "Couldn’t Join Trip";
+"%@ local time" = "%@ local time";
+
+"Your Plan" = "Your Plan";
+"Join a car" = "Join a car";
+"Pick a room" = "Pick a room";
+"Review gear checklist" = "Review gear checklist";
+"Dismiss reminder" = "Dismiss reminder";
+
+"Host" = "Host";
+
+"Flight Date" = "Flight Date";
+
+"You’re driving" = "You’re driving";
+"Add Passenger" = "Add Passenger";
+
+"Seat counts include the driver." = "Seat counts include the driver.";
+"Total seats: %lld" = "Total seats: %lld";
+"Estimated Cost (Required)" = "Estimated Cost (Required)";

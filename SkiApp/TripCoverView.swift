@@ -4,6 +4,9 @@ struct TripCoverView: View {
     var resort: String
     var height: CGFloat = 176
     var isBreckenridge = false
+    var stockResort: String?
+    var uploadedImage: UIImage?
+    var usesResortPhoto = true
 
     private struct ResortPhoto: Decodable {
         let imageURL: URL
@@ -20,9 +23,13 @@ struct TripCoverView: View {
     }()
 
     var body: some View {
-        if isBreckenridge, let photo = UIImage(named: "Breckenridge.jpg") {
+        if let uploadedImage {
+            cover(Image(uiImage: uploadedImage), label: Text("Cover Photo"))
+        } else if !usesResortPhoto {
+            placeholder
+        } else if stockResort == nil, isBreckenridge, let photo = UIImage(named: "Breckenridge.jpg") {
             VStack(alignment: .leading, spacing: 5) {
-                cover(Image(uiImage: photo))
+                cover(Image(uiImage: photo), label: Text(resort))
                 credits(
                     author: "Jasen Miller",
                     source: URL(string: "https://commons.wikimedia.org/wiki/File:Breckenridge_Ski_Resort_from_town.jpg")!,
@@ -30,11 +37,11 @@ struct TripCoverView: View {
                     licenseURL: URL(string: "https://creativecommons.org/licenses/by/2.0/")!
                 )
             }
-        } else if let photo = Self.photos[resort] {
+        } else if let photo = Self.photos[stockResort ?? resort] {
             AsyncImage(url: photo.imageURL) { phase in
                 if let image = phase.image {
                     VStack(alignment: .leading, spacing: 5) {
-                        cover(image)
+                        cover(image, label: Text(stockResort ?? resort))
                         credits(author: photo.author, source: photo.sourceURL, license: photo.license, licenseURL: photo.licenseURL)
                     }
                 } else {
@@ -46,13 +53,13 @@ struct TripCoverView: View {
         }
     }
 
-    private func cover(_ image: Image) -> some View {
+    private func cover(_ image: Image, label: Text) -> some View {
         GeometryReader { geometry in
             image
                 .resizable()
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: geometry.size.height)
-                .accessibilityLabel(Text(resort))
+                .accessibilityLabel(label)
         }
         .frame(height: height)
         .clipShape(.rect(cornerRadius: 20))

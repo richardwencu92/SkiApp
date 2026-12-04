@@ -8,9 +8,9 @@
     "development": "en",
     "supported": [
       "Base",
-      "zh-Hans",
-      "ko",
       "es",
+      "ko",
+      "zh-Hans",
     ],
   },
   "packages": [
@@ -70,6 +70,7 @@
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": "SkiApp.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
         "ENABLE_PREVIEWS": "YES",

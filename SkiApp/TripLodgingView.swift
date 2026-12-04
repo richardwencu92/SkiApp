@@ -1,3 +1,5 @@
+import Combine
+import MapKit
 import SwiftUI
 
 struct TripLodgingView: View {
@@ -44,7 +46,11 @@ struct TripLodgingView: View {
                         }
                     }
 
-                    TripCostSummary(costs: [lodging.costCents], participantCount: trip.participantCount)
+                    TripCostSummary(
+                        costs: trip.finalizedCosts.map { [$0.lodgingCents] } ?? [lodging.costCents],
+                        capacity: trip.capacity,
+                        finalizedCount: trip.finalizedCosts?.participantCount
+                    )
 
                     LodgingRoomsSection(trip: trip, rooms: lodging.rooms ?? []) { rooms in
                         var updated = lodging
@@ -92,7 +98,6 @@ private struct TripLodgingForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TripLodging
     @State private var cost: String
-    @State private var parkingSpots: String
     let locale: Locale
     @State private var showSaveError = false
 
@@ -101,19 +106,17 @@ private struct TripLodgingForm: View {
 
     init(lodging: TripLodging, locale: Locale, isNew: Bool, onSave: @escaping (TripLodging) -> Bool) {
         _draft = State(initialValue: lodging)
-        _parkingSpots = State(initialValue: lodging.parkingSpots.map(String.init) ?? "")
         _cost = State(initialValue: TripCost.input(lodging.costCents, locale: locale))
         self.locale = locale
         self.isNew = isNew
         self.onSave = onSave
     }
 
-    private var parkingInput: String {
-        parkingSpots.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var isParkingValid: Bool {
-        parkingInput.isEmpty || Int(parkingInput).map { $0 >= 0 } == true
+    private var parkingCount: Binding<Int> {
+        Binding(
+            get: { draft.parkingSpots ?? -1 },
+            set: { draft.parkingSpots = $0 < 0 ? nil : $0 }
+        )
     }
 
     private var trimmedDraft: TripLodging {
@@ -122,7 +125,6 @@ private struct TripLodgingForm: View {
         lodging.address = lodging.address.trimmingCharacters(in: .whitespacesAndNewlines)
         lodging.notes = lodging.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         lodging.costCents = TripCost.cents(from: cost, locale: locale)
-        lodging.parkingSpots = Int(parkingInput)
         return lodging
     }
 
@@ -131,22 +133,28 @@ private struct TripLodgingForm: View {
             Form {
                 Section("Property") {
                     TextField("Property name", text: $draft.name)
-                    TextField("Address", text: $draft.address, axis: .vertical)
-                    TextField("Parking Spots", text: $parkingSpots)
-                        .keyboardType(.numberPad)
-                    if !isParkingValid {
-                        Text("Enter a whole number of parking spots.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                    LodgingAddressField(address: $draft.address)
+                    Stepper(value: parkingCount, in: -1...Int.max) {
+                        LabeledContent("Parking Spots") {
+                            if let spots = draft.parkingSpots {
+                                Text(spots, format: .number)
+                            } else {
+                                Text("Not set")
+                            }
+                        }
                     }
                 }
 
                 Section("Stay") {
-                    DatePicker("Check-in", selection: $draft.checkIn, displayedComponents: .date)
-                    DatePicker("Checkout", selection: $draft.checkout, in: draft.checkIn..., displayedComponents: .date)
+                    TripDateRangeField(
+                        start: $draft.checkIn,
+                        end: $draft.checkout,
+                        title: "Check-in and Checkout",
+                        calendarTitle: "Stay"
+                    )
                 }
 
-                TripCostField(cost: $cost, locale: locale)
+                TripCostField(cost: $cost, locale: locale, isRequired: isNew)
 
                 Section("Notes") {
                     TextField("Parking, check-in instructions, or other details", text: $draft.notes, axis: .vertical)
@@ -155,9 +163,6 @@ private struct TripLodgingForm: View {
             .peakPageBackground()
             .navigationTitle(Text(isNew ? "Add Lodging" : "Edit Lodging"))
             .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: draft.checkIn) {
-                draft.checkout = max(draft.checkIn, draft.checkout)
-            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -170,12 +175,79 @@ private struct TripLodgingForm: View {
                             showSaveError = true
                         }
                     }
-                    .disabled(trimmedDraft.name.isEmpty || draft.checkout < draft.checkIn || !TripCost.isValid(cost, locale: locale) || !isParkingValid)
+                    .disabled(trimmedDraft.name.isEmpty || draft.checkout < draft.checkIn || !TripCost.isValid(cost, locale: locale, required: isNew))
                 }
             }
             .alert("Couldn’t Save Lodging", isPresented: $showSaveError) {
                 Button("OK", role: .cancel) {}
             }
         }
+    }
+}
+
+private struct LodgingAddressField: View {
+    @Binding var address: String
+    @FocusState private var focused: Bool
+    @StateObject private var suggestions = LodgingAddressSuggestions()
+
+    private var query: String {
+        focused ? address.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
+    var body: some View {
+        TextField("Address", text: $address, axis: .vertical)
+            .textContentType(.fullStreetAddress)
+            .focused($focused)
+            .onChange(of: query) { _, value in suggestions.search(value) }
+            .onDisappear { suggestions.search("") }
+
+        if focused {
+            ForEach(suggestions.matches.prefix(5), id: \.self) { match in
+                Button {
+                    address = [match.title, match.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
+                    focused = false
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(match.title)
+                        if !match.subtitle.isEmpty {
+                            Text(match.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+    }
+}
+
+private final class LodgingAddressSuggestions: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published private(set) var matches: [MKLocalSearchCompletion] = []
+    private let completer = MKLocalSearchCompleter()
+
+    override init() {
+        super.init()
+        completer.resultTypes = .address
+        completer.delegate = self
+    }
+
+    func search(_ query: String) {
+        matches = []
+        guard query.count >= 3 else {
+            completer.cancel()
+            completer.queryFragment = ""
+            return
+        }
+        completer.queryFragment = query
+    }
+
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        guard completer.queryFragment.count >= 3 else { return }
+        matches = completer.results
+    }
+
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        matches = []
     }
 }

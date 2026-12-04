@@ -7,10 +7,11 @@ struct TripSeatControls: View {
     let capacity: Int
     let joinTitle: LocalizedStringKey
     let leaveTitle: LocalizedStringKey
+    var reservedSpots = 0
     let onChange: ([UUID]) -> Void
 
     @Environment(\.sharedPlanningAccess) private var access
-    @AppStorage("displayName") private var displayName = ""
+    @EnvironmentObject private var account: GoogleAccount
 
     private var availablePeople: [UUID] {
         ([trip.id] + (trip.participants ?? []).map(\.id)).filter { canAssign($0) && !assigned.contains($0) }
@@ -18,7 +19,7 @@ struct TripSeatControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(members.count) of \(capacity) spots filled")
+            Text("\(members.count + reservedSpots) of \(capacity + reservedSpots) spots filled")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
@@ -63,7 +64,7 @@ struct TripSeatControls: View {
 
     private func name(for id: UUID) -> Text {
         if id == trip.id {
-            let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = account.effectiveDisplayName
             return name.isEmpty ? Text("You") : Text(verbatim: name)
         }
         if let person = trip.participants?.first(where: { $0.id == id }) {

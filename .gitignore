@@ -4,3 +4,6 @@ xcuserdata/
 
 # Local Firebase app configuration
 /SkiApp/GoogleService-Info.plist
+
+# Firebase CLI deployment cache
+/.firebase/

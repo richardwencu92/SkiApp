@@ -10,7 +10,8 @@ service cloud.firestore {
     }
 
     function organizer(tripId) {
-      return signedIn() && get(tripPath(tripId)).data.organizerID == request.auth.uid;
+      let trip = get(tripPath(tripId)).data;
+      return signedIn() && trip.organizerID == request.auth.uid && !('deletedAt' in trip);
     }
 
     function member(tripId) {
@@ -44,7 +45,21 @@ service cloud.firestore {
     }
 
     function validJoinInvite(tripId, code) {
-      return code is string && (code.matches('t-[a-z0-9]{32}') ? validTextInvite(tripId, code) : validInvite(tripId, code));
+      return code is string && (code.matches('t-([a-z0-9]{32}|[23456789abcdefghijkmnpqrstuvwxyz]{12})') ? validTextInvite(tripId, code) : validInvite(tripId, code));
+    }
+
+    function uploadedCover(reference) {
+      return reference is string && reference.matches('upload:[a-f0-9-]{36}');
+    }
+
+    function validCover(tripId, data) {
+      return !('cover' in data) ||
+        data.cover in [
+          'Whistler Blackcomb', 'Kirkwood', 'Crystal Mountain', 'Alyeska Resort', 'Mammoth Mountain',
+          'June Mountain', 'Stevens Pass', 'Northstar California', 'Revelstoke Mountain Resort', 'Sun Peaks Resort'
+        ] ||
+        (uploadedCover(data.cover) &&
+          getAfter(/databases/$(database)/documents/sharedTrips/$(tripId)/covers/image).data.version == data.cover);
     }
 
     function validTrip(data) {
@@ -55,36 +70,97 @@ service cloud.firestore {
         (!('capacity' in data) || (data.capacity is int && data.capacity > 0));
     }
 
+    function tripHasSpace(trip, memberCount) {
+      return !('capacity' in trip) || memberCount <= trip.capacity;
+    }
+
+    function inviteStatus(trip, invite, status) {
+      return (status == 'expired' && request.time >= invite.expiresAt) ||
+        (status == 'full' && request.time < invite.expiresAt && !('deletedAt' in trip) &&
+          !(request.auth.uid in trip.memberIDs) && !tripHasSpace(trip, trip.memberIDs.size() + 1));
+    }
+
     function validJoin(tripId) {
       let previous = resource.data.memberIDs;
       let next = request.resource.data.memberIDs;
       let joiningMember = getAfter(/databases/$(database)/documents/sharedTrips/$(tripId)/members/$(request.auth.uid)).data;
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIDs']) &&
         next is list && !(request.auth.uid in previous) &&
-        next.size() == previous.size() + 1 &&
+        next.size() == previous.size() + 1 && tripHasSpace(resource.data, next.size()) &&
         next.toSet() == previous.toSet().union([request.auth.uid].toSet()) &&
         validJoinInvite(tripId, joiningMember.inviteCode);
+    }
+
+    function planningCleared(tripId, uid) {
+      let path = /databases/$(database)/documents/sharedTrips/$(tripId)/planning/details;
+      let plan = getAfter(path).data;
+      return !(uid in plan.flights) && !(uid in plan.cars) &&
+        !(uid in plan.roomClaims) && !(uid in plan.carClaims) &&
+        !(uid in plan.gear) && !(uid in plan.gearClaims);
+    }
+
+    function validLeave(tripId) {
+      let uid = request.auth.uid;
+      let before = resource.data.memberIDs;
+      let after = request.resource.data.memberIDs;
+      let planPath = /databases/$(database)/documents/sharedTrips/$(tripId)/planning/details;
+      return resource.data.organizerID != uid && uid in before &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIDs']) &&
+        after is list && after.size() == before.size() - 1 &&
+        after.toSet() == before.toSet().difference([uid].toSet()) &&
+        !existsAfter(/databases/$(database)/documents/sharedTrips/$(tripId)/members/$(uid)) &&
+        (!existsAfter(planPath) || planningCleared(tripId, uid));
     }
 
     function validRSVP(status) {
       return status in ['invited', 'going', 'declined'];
     }
 
+    function validFinalizedCosts(costs, participantCount) {
+      return costs is map && costs.keys().hasOnly(['participantCount', 'lodgingCents', 'carCents']) &&
+        costs.participantCount is int && costs.participantCount == participantCount && participantCount > 0 &&
+        costs.keys().hasAny(['lodgingCents', 'carCents']) &&
+        costs.get('lodgingCents', 0) is int && costs.get('lodgingCents', 0) >= 0 &&
+        costs.get('carCents', 0) is int && costs.get('carCents', 0) >= 0;
+    }
+
     match /sharedTrips/{tripId} {
       allow get, list: if signedIn() && request.auth.uid in resource.data.memberIDs;
-      allow create: if signedIn() && validTrip(request.resource.data) &&
-        request.resource.data.keys().hasOnly(['id', 'name', 'resort', 'notes', 'startDate', 'endDate', 'organizerID', 'memberIDs', 'capacity']) &&
+      allow create: if signedIn() && validTrip(request.resource.data) && validCover(tripId, request.resource.data) &&
+        request.resource.data.keys().hasOnly(['id', 'name', 'resort', 'notes', 'startDate', 'endDate', 'organizerID', 'memberIDs', 'capacity', 'cover']) &&
         request.resource.data.id == tripId &&
         request.resource.data.organizerID == request.auth.uid &&
         request.resource.data.memberIDs == [request.auth.uid] &&
         existsAfter(/databases/$(database)/documents/sharedTrips/$(tripId)/members/$(request.auth.uid));
 
-      allow update: if signedIn() && (
+      allow update: if signedIn() && !('deletedAt' in resource.data) && (
         (resource.data.organizerID == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'resort', 'notes', 'startDate', 'endDate', 'capacity']) &&
-          validTrip(request.resource.data)) ||
-        validJoin(tripId)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt', 'memberIDs']) &&
+          request.resource.data.deletedAt == request.time &&
+          request.resource.data.memberIDs == []) ||
+        (resource.data.organizerID == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'resort', 'notes', 'startDate', 'endDate', 'capacity', 'cover']) &&
+          validTrip(request.resource.data) && validCover(tripId, request.resource.data)) ||
+        (resource.data.organizerID == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['finalizedCosts']) &&
+          validFinalizedCosts(request.resource.data.finalizedCosts, resource.data.memberIDs.size())) ||
+        validLeave(tripId) || validJoin(tripId)
       );
+
+      match /covers/{imageId} {
+        function validImage(trip, data) {
+          return imageId == 'image' && signedIn() && trip.organizerID == request.auth.uid &&
+            request.auth.uid in trip.memberIDs && !('deletedAt' in trip) &&
+            data.keys().hasOnly(['version', 'jpeg']) && uploadedCover(data.version) &&
+            trip.cover == data.version && data.jpeg is bytes &&
+            data.jpeg.size() > 0 && data.jpeg.size() <= 350000;
+        }
+
+        allow get: if imageId == 'image' && member(tripId);
+        allow create, update: if validImage(getAfter(tripPath(tripId)).data, request.resource.data);
+        allow delete: if imageId == 'image' && organizer(tripId) &&
+          !uploadedCover(getAfter(tripPath(tripId)).data.get('cover', ''));
+      }
 
       match /planning/{planId} {
         function validPlan(data) {
@@ -145,6 +221,8 @@ service cloud.firestore {
             (validJoinInvite(tripId, request.resource.data.inviteCode) &&
               request.resource.data.status == 'invited')
           );
+        allow delete: if member(tripId) && uid == request.auth.uid && !organizer(tripId) &&
+          !(uid in getAfter(tripPath(tripId)).data.memberIDs);
         function validSportLevel(data, field) {
           return !(field in data) || data[field] in ['greenCircle', 'blueSquare', 'blackDiamond', 'doubleBlackDiamond'];
         }
@@ -154,7 +232,10 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
             validRSVP(request.resource.data.status)) ||
           (request.auth.uid == uid &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skiingLevel', 'snowboardingLevel']) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skiingLevel', 'snowboardingLevel', 'name']) &&
+            (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) ||
+              (request.resource.data.name is string && request.resource.data.name.size() > 0 &&
+                request.resource.data.name.size() <= 120)) &&
             validSportLevel(request.resource.data, 'skiingLevel') &&
             validSportLevel(request.resource.data, 'snowboardingLevel'))
         );
@@ -162,10 +243,11 @@ service cloud.firestore {
     }
 
     match /tripTextInvites/{code} {
-      allow get: if textInviteAvailable(resource.data) ||
-        (signedIn() && resource.data.get('claimedBy', '') == request.auth.uid);
+      allow get: if (textInviteAvailable(resource.data) ||
+        (signedIn() && resource.data.get('claimedBy', '') == request.auth.uid)) &&
+        !('deletedAt' in get(tripPath(resource.data.tripID)).data);
       allow create: if organizer(request.resource.data.tripID) &&
-        code.matches('t-[a-z0-9]{32}') &&
+        code.matches('t-([a-z0-9]{32}|[23456789abcdefghijkmnpqrstuvwxyz]{12})') &&
         request.resource.data.keys().hasOnly(['tripID', 'expiresAt']) &&
         request.resource.data.expiresAt is timestamp &&
         request.resource.data.expiresAt > request.time &&
@@ -176,17 +258,38 @@ service cloud.firestore {
         !member(resource.data.tripID) &&
         request.auth.uid in getAfter(tripPath(resource.data.tripID)).data.memberIDs &&
         getAfter(/databases/$(database)/documents/sharedTrips/$(resource.data.tripID)/members/$(request.auth.uid)).data.inviteCode == code;
+
+      match /status/{status} {
+        function canReadStatus(invite) {
+          return signedIn() && request.auth.token.email_verified == true &&
+            !('claimedBy' in invite) && inviteStatus(get(tripPath(invite.tripID)).data, invite, status);
+        }
+
+        // No documents are stored here. Allowing a specific get reports only that status.
+        allow get: if canReadStatus(get(textInvitePath(code)).data);
+      }
     }
 
     match /tripInvites/{code} {
-      allow get: if inviteForUser(resource.data);
+      allow get: if inviteForUser(resource.data) &&
+        !('deletedAt' in get(tripPath(resource.data.tripID)).data);
       allow create: if organizer(request.resource.data.tripID) &&
-        code.matches('[a-z0-9]{32}') &&
+        code.matches('([a-z0-9]{32}|[23456789abcdefghijkmnpqrstuvwxyz]{12})') &&
         request.resource.data.keys().hasOnly(['tripID', 'email', 'expiresAt']) &&
         request.resource.data.email is string && request.resource.data.email.size() <= 254 &&
         request.resource.data.expiresAt is timestamp &&
         request.resource.data.expiresAt > request.time &&
         request.resource.data.expiresAt <= request.time + duration.value(7, 'd');
+
+      match /status/{status} {
+        function canReadStatus(invite) {
+          return signedIn() && request.auth.token.email_verified == true &&
+            request.auth.token.email.lower() == invite.email &&
+            inviteStatus(get(tripPath(invite.tripID)).data, invite, status);
+        }
+
+        allow get: if canReadStatus(get(/databases/$(database)/documents/tripInvites/$(code)).data);
+      }
     }
   }
 }

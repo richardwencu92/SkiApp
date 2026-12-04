@@ -31,8 +31,6 @@
 "Lodging" = "Alojamiento";
 "Gear" = "Equipo";
 "Snow Forecast" = "Pronóstico de nieve";
-"Forecasts are currently available for Breckenridge trips." = "Por ahora hay pronósticos para los viajes a Breckenridge.";
-"Breckenridge Snow Forecast" = "Pronóstico de nieve de Breckenridge";
 "Official Breckenridge Snow Report" = "Informe oficial de nieve de Breckenridge";
 "Modeled snowfall forecast by Open-Meteo" = "Pronóstico de nieve basado en el modelo de Open-Meteo";
 "Loading forecast" = "Cargando pronóstico";
@@ -249,8 +247,115 @@
 "Add Flights" = "Añadir vuelos";
 "Delete Flights" = "Eliminar vuelos";
 "Participant" = "Participante";
-"Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this code:\n%@" = "Únete a %@ en Peak Plans. Toca + en Viajes de esquí, elige Unirse a un viaje y pega este código:\n%@";
+"Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this code:\n%@" = "Únete a %@ en Peak Plans. Toca + en la pantalla de inicio, elige Unirse a un viaje y pega este código:\n%@";
 "Invite by Text" = "Invitar por mensaje";
 "Couldn’t Create Text Invite" = "No se pudo crear la invitación por mensaje";
 "Check your connection and try again." = "Revisa tu conexión y vuelve a intentarlo.";
-"Join %@ in Peak Plans. Tap + on Ski Trips, choose Join Trip, and paste this one-time code:\n%@" = "Únete a %@ en Peak Plans. Toca + en Viajes de esquí, elige Unirse a un viaje y pega este código de un solo uso:\n%@";
+"Join %@ in Peak Plans. Tap + on the home screen, choose Join Trip, and paste this one-time code:\n%@" = "Únete a %@ en Peak Plans. Toca + en la pantalla de inicio, elige Unirse a un viaje y pega este código de un solo uso:\n%@";
+"This removes the trip for everyone and disables its invite codes." = "El viaje desaparecerá para todos y sus códigos de invitación quedarán desactivados.";
+"Skier" = "Esquiador";
+"Snowboarder" = "Snowboarder";
+"Set your sport levels" = "Configura tus niveles";
+"Upcoming Trips" = "Próximos viajes";
+"Past Trips" = "Viajes anteriores";
+"No upcoming trips" = "No hay próximos viajes";
+"No past trips yet." = "Aún no hay viajes anteriores.";
+"Paste the invite code from the invitation." = "Pega el código de la invitación.";
+"This text invite has expired, was used, or the trip was deleted. Ask the organizer for a new invite." = "La invitación por mensaje caducó, ya se usó o se eliminó el viaje. Pide otra invitación al organizador.";
+"Use the Google account the organizer invited. If this is the right account, ask for a new invite." = "Usa la cuenta de Google a la que el organizador envió la invitación. Si es la cuenta correcta, pide una nueva invitación.";
+"Leave Trip" = "Salir del viaje";
+"Leave Trip?" = "¿Salir del viaje?";
+"Couldn’t Leave Trip" = "No se pudo salir del viaje";
+"Your travel entries, gear offers, and reservations will be removed from this trip." = "Tus datos de viaje, ofertas de equipo y reservas se quitarán de este viaje.";
+"Couldn’t locate this ski resort. Check its name or add a region." = "No se encontró esta estación de esquí. Revisa su nombre o añade la región.";
+"Cover Photo" = "Foto de portada";
+"Resort Photo" = "Foto de la estación";
+"Uploaded Photo" = "Foto subida";
+"Upload a Photo" = "Subir una foto";
+"Use Resort Photo" = "Usar la foto de la estación";
+"Preparing photo…" = "Preparando foto…";
+"Stock Photos" = "Fotos de catálogo";
+"Couldn’t Load Cover Photo" = "No se pudo cargar la foto de portada";
+
+"Couldn’t Save Display Name" = "No se pudo guardar el nombre para mostrar";
+
+"Maybe" = "Tal vez";
+"Can’t go" = "No puedo ir";
+"Trail Map" = "Mapa de pistas";
+"Find Trail Map" = "Buscar mapa de pistas";
+"Couldn’t Save RSVP" = "No se pudo guardar la respuesta";
+"RSVP" = "Asistencia";
+
+"Choose Cover Photo" = "Elegir foto de portada";
+"Change Cover Photo" = "Cambiar foto de portada";
+
+"Ski Artwork" = "Ilustraciones de esquí";
+"Powder Turn" = "Giro en nieve polvo";
+"Snowboard Air" = "Salto en snowboard";
+"Snowy Cabin" = "Cabaña nevada";
+"Red Gondola" = "Telecabina roja";
+"First Tracks" = "Primeras huellas";
+"Chalet Skis" = "Esquís en el chalet";
+"Winter Road Trip" = "Viaje por carretera en invierno";
+"Pine Run" = "Descenso entre pinos";
+"Alpine Aurora" = "Aurora alpina";
+
+"Estimated Cost" = "Costo estimado";
+"Estimated Total (USD)" = "Total estimado (USD)";
+"Capacity not set" = "Capacidad sin definir";
+"Finalize Costs" = "Finalizar costos";
+"Update Finalized Costs" = "Actualizar costos finales";
+"Finalized Cost" = "Costo final";
+"Split across %lld trip members at finalization." = "Dividido entre %lld miembros al finalizar.";
+"Estimate based on trip capacity (%lld people)." = "Estimación según la capacidad del viaje (%lld personas).";
+"Estimated Total" = "Total estimado";
+"Estimated Per Person" = "Estimado por persona";
+"Finalize Costs?" = "¿Finalizar costos?";
+"Save the current costs and split them across everyone currently in the trip, including the organizer." = "Guarda los costos actuales y repártelos entre todos los miembros del viaje, incluido el organizador.";
+"Couldn’t Finalize Costs" = "No se pudieron finalizar los costos";
+
+"Other Airline" = "Otra aerolínea";
+"Select Airline" = "Seleccionar aerolínea";
+"Airline name" = "Nombre de la aerolínea";
+"Select Time" = "Seleccionar hora";
+
+"Check-in and Checkout" = "Entrada y salida";
+
+"Lift Tickets" = "Forfaits";
+"Day Pass" = "Pase de un día";
+"Rent" = "Alquilar";
+"Trip Capacity (Required)" = "Capacidad del viaje (obligatoria)";
+
+"Join %@ in Peak Plans:\n%@\n\nInvite code: %@" = "Únete a %1$@ en Peak Plans:\n%2$@\n\nCódigo de invitación: %3$@";
+"Sign in with Google to accept this trip invite." = "Inicia sesión con Google para aceptar la invitación.";
+
+"Already in this trip" = "Ya estás en este viaje";
+"You joined the trip" = "Te uniste al viaje";
+"This trip is already on your trip list." = "Este viaje ya está en tu lista.";
+"You can find it in your trip list." = "Puedes encontrarlo en tu lista de viajes.";
+"Invalid invite code" = "Código de invitación inválido";
+"Invite expired" = "Invitación vencida";
+"Ask the organizer for a new invite." = "Pide una nueva invitación al organizador.";
+"Trip is full" = "El viaje está lleno";
+"Ask the organizer if they can make room and try again." = "Pregunta al organizador si puede hacer espacio y vuelve a intentarlo.";
+"Invite unavailable" = "Invitación no disponible";
+"Check your Google account" = "Revisa tu cuenta de Google";
+"Couldn’t Join Trip" = "No se pudo unir al viaje";
+"%@ local time" = "Hora local de %@";
+
+"Your Plan" = "Tu plan";
+"Join a car" = "Únete a un coche";
+"Pick a room" = "Elige una habitación";
+"Review gear checklist" = "Revisa la lista de equipo";
+"Dismiss reminder" = "Descartar recordatorio";
+
+"Host" = "Anfitrión";
+
+"Flight Date" = "Fecha del vuelo";
+
+"You’re driving" = "Tú conduces";
+"Add Passenger" = "Añadir pasajero";
+
+"Seat counts include the driver." = "El total de plazas incluye al conductor.";
+"Total seats: %lld" = "Plazas totales: %lld";
+"Estimated Cost (Required)" = "Costo estimado (obligatorio)";

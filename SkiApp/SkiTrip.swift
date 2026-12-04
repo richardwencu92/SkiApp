@@ -19,7 +19,8 @@ struct SkiTrip: Codable, Identifiable {
         return resort.contains("breckenridge") || resort.contains("breck")
     }
 
-    var participantCount: Int { 1 + (participants ?? []).count }
+    var capacity: Int? = nil
+    var finalizedCosts: FinalizedTripCosts? = nil
 
     var goingCount: Int {
         1 + (participants ?? []).filter { $0.status == .going }.count
@@ -51,7 +52,12 @@ struct TripParticipant: Codable, Identifiable {
     enum RSVP: String, Codable, CaseIterable {
         case invited = "Invited"
         case going = "Going"
+        case maybe = "Maybe"
         case declined = "Can’t make it"
+
+        static let choices: [Self] = [.going, .maybe, .declined]
+
+        var title: String { self == .declined ? "Can’t go" : rawValue }
     }
 }
 
@@ -80,11 +86,12 @@ struct TripFlights: Codable {
     var departure: TripFlight
 }
 
-struct TripFlight: Codable {
+struct TripFlight: Codable, Equatable {
     var airline: String
     var origin: String
     var destination: String
     var time: String
+    var date: Date? = nil
 
     mutating func normalize() {
         airline = airline.trimmingCharacters(in: .whitespacesAndNewlines)

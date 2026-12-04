@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["M94HT74M93.com.richardwencu92.SkiApp"],
+        "components": [{"/": "/join"}]
+      }
+    ]
+  }
+}

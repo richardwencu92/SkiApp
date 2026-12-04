@@ -5,12 +5,14 @@ struct TripDateRangeField: View {
     @Environment(\.locale) private var locale
     @Binding var start: Date
     @Binding var end: Date
+    var title: LocalizedStringKey = "Dates"
+    var calendarTitle: LocalizedStringKey = "Trip Dates"
 
     var body: some View {
         NavigationLink {
-            TripDateRangePicker(start: $start, end: $end)
+            TripDateRangePicker(start: $start, end: $end, title: calendarTitle)
         } label: {
-            LabeledContent("Dates") {
+            LabeledContent(title) {
                 if start >= end || calendar.isDate(start, inSameDayAs: end) {
                     Text(start, format: .dateTime.month(.abbreviated).day().year().locale(locale))
                 } else {
@@ -29,6 +31,7 @@ private struct TripDateRangePicker: View {
 
     @Binding var start: Date
     @Binding var end: Date
+    let title: LocalizedStringKey
     @State private var month: Date
     @State private var chosenStart: Date
     @State private var chosenEnd: Date
@@ -38,7 +41,8 @@ private struct TripDateRangePicker: View {
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
-    init(start: Binding<Date>, end: Binding<Date>) {
+    init(start: Binding<Date>, end: Binding<Date>, title: LocalizedStringKey) {
+        self.title = title
         _start = start
         _end = end
         _month = State(initialValue: start.wrappedValue)
@@ -84,7 +88,7 @@ private struct TripDateRangePicker: View {
             .frame(maxWidth: .infinity)
         }
         .background(PeakTheme.highlight.opacity(0.2))
-        .navigationTitle("Trip Dates")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

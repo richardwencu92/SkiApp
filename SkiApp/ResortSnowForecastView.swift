@@ -1,11 +1,12 @@
 import SwiftUI
 
-struct BreckenridgeSnowView: View {
-    let isSupported: Bool
+struct ResortSnowForecastView: View {
+    let resort: String
 
     @Environment(\.locale) private var locale
     @State private var forecast: Forecast?
-    @State private var failure: String?
+    @State private var failure: ForecastFailure?
+    @State private var location: ResortForecastLocation?
     @State private var refresh = 0
 
     var body: some View {
@@ -13,14 +14,10 @@ struct BreckenridgeSnowView: View {
             forecastRow
                 .task(id: refresh) { await load() }
 
-            if !isSupported {
-                Text("Forecasts are currently available for Breckenridge trips.")
-                    .foregroundStyle(.secondary)
-            } else if let failure {
-                Text("Live forecast is temporarily unavailable.")
-                    .foregroundStyle(.secondary)
-                Text(failure)
-                    .font(.caption)
+            if let failure {
+                Text(failure == .locationNotFound
+                     ? "Couldn’t locate this ski resort. Check its name or add a region."
+                     : "Live forecast is temporarily unavailable.")
                     .foregroundStyle(.secondary)
                 Button("Retry Forecast", systemImage: "arrow.clockwise") {
                     refresh += 1
@@ -29,19 +26,21 @@ struct BreckenridgeSnowView: View {
                 ProgressView("Loading forecast")
             }
 
-            if isSupported {
+            if ["breckenridge", "breckenridge ski resort", "breck"].contains(ResortCatalog.normalizedName(resort)) {
                 Link(destination: Self.reportURL) {
                     Label("Official Breckenridge Snow Report", systemImage: "arrow.up.right.square")
                 }
             }
         } header: {
-            Text(isSupported ? "Breckenridge Snow Forecast" : "Snow Forecast")
+            Text("Snow Forecast")
         } footer: {
             switch forecast?.source {
             case .openMeteo:
                 Link("Forecast by Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
             case .weatherService:
-                Link("Conditions forecast by the National Weather Service", destination: Self.weatherPage)
+                if let location {
+                    Link("Conditions forecast by the National Weather Service", destination: weatherPage(for: location))
+                }
             case nil:
                 EmptyView()
             }
@@ -62,11 +61,13 @@ struct BreckenridgeSnowView: View {
     }
 
     private func dayCard(_ day: Day?, placeholderIndex: Int) -> some View {
+        var weekday = Date.FormatStyle.dateTime.weekday(.abbreviated).locale(locale)
+        if day != nil { weekday.timeZone = .gmt }
         let date = day?.date ?? Calendar.current.date(byAdding: .day, value: placeholderIndex, to: .now) ?? .now
 
         let isUnavailable = day?.temperature == nil
         return VStack(spacing: 7) {
-            Text(date, format: .dateTime.weekday(.abbreviated).locale(locale))
+            Text(verbatim: date.formatted(weekday))
                 .font(.caption.weight(.semibold))
             Image(systemName: isUnavailable ? "mountain.2.fill" : (day?.condition.icon ?? "cloud"))
                 .font(.title3)
@@ -98,53 +99,101 @@ struct BreckenridgeSnowView: View {
     }
 
     private static let reportURL = URL(string: "https://www.breckenridge.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx")!
-    private static let forecastURL = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=39.48&longitude=-106.08&elevation=3360&daily=weather_code,temperature_2m_max&temperature_unit=fahrenheit&timezone=America%2FDenver&forecast_days=5")!
-    private static let weatherURL = URL(string: "https://api.weather.gov/gridpoints/BOU/24,53/forecast")!
-    private static let weatherPage = URL(string: "https://forecast.weather.gov/MapClick.php?lat=39.48&lon=-106.08")!
+    private enum ForecastFailure {
+        case locationNotFound
+        case serviceUnavailable
+    }
+
+    private func forecastURL(for location: ResortForecastLocation) -> URL {
+        var url = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        url.queryItems = [
+            URLQueryItem(name: "latitude", value: String(location.latitude)),
+            URLQueryItem(name: "longitude", value: String(location.longitude)),
+            URLQueryItem(name: "daily", value: "weather_code,temperature_2m_max"),
+            URLQueryItem(name: "temperature_unit", value: "fahrenheit"),
+            URLQueryItem(name: "timezone", value: "auto"),
+            URLQueryItem(name: "forecast_days", value: "5"),
+        ]
+        if let elevation = location.elevation {
+            url.queryItems?.append(URLQueryItem(name: "elevation", value: String(elevation)))
+        }
+        return url.url!
+    }
+
+    private func weatherPage(for location: ResortForecastLocation) -> URL {
+        var url = URLComponents(string: "https://forecast.weather.gov/MapClick.php")!
+        url.queryItems = [
+            URLQueryItem(name: "lat", value: String(location.latitude)),
+            URLQueryItem(name: "lon", value: String(location.longitude)),
+        ]
+        return url.url!
+    }
 
     private func load() async {
-        guard isSupported, forecast == nil else { return }
+        guard forecast == nil else { return }
         failure = nil
-        let dateParser = DateFormatter()
-        dateParser.locale = Locale(identifier: "en_US_POSIX")
-        dateParser.dateFormat = "yyyy-MM-dd"
-
         do {
-            let data = try await fetch(Self.forecastURL)
-            let response = try JSONDecoder().decode(ForecastResponse.self, from: data).daily
-            let days = zip(zip(response.time, response.temperature_2m_max), response.weather_code).compactMap { dateAndTemp, code -> Day? in
-                guard let date = dateParser.date(from: dateAndTemp.0) else { return nil }
-                return Day(date: date, temperature: dateAndTemp.1, condition: Condition(code: code))
+            let resolved = try await ResortForecastLocation.resolve(resort)
+            try Task.checkCancellation()
+            guard let resolved else {
+                failure = .locationNotFound
+                return
             }
-            guard days.count == 5, days.contains(where: { $0.temperature != nil }) else {
-                throw URLError(.cannotParseResponse)
-            }
-            forecast = Forecast(days: days, source: .openMeteo)
-        } catch {
-            guard !Task.isCancelled else { return }
+            location = resolved
+            let parser = DateFormatter()
+            parser.locale = Locale(identifier: "en_US_POSIX")
+            parser.timeZone = .gmt
+            parser.dateFormat = "yyyy-MM-dd"
+
             do {
-                let data = try await fetch(Self.weatherURL)
-                let response = try JSONDecoder().decode(WeatherResponse.self, from: data)
-                let periods = response.properties.periods
-                let dateKeys = periods.map { String($0.startTime.prefix(10)) }
-                var seenDates = Set<String>()
-                let days = dateKeys.filter { seenDates.insert($0).inserted }.prefix(5).compactMap { key -> Day? in
-                    let matches = periods.filter { $0.startTime.hasPrefix(key) }
-                    guard let period = matches.first(where: \.isDaytime) ?? matches.first,
-                          let date = dateParser.date(from: key) else { return nil }
-                    let temperature = Double(period.temperature)
-                    return Day(
-                        date: date,
-                        temperature: period.temperatureUnit == "C" ? temperature * 1.8 + 32 : temperature,
-                        condition: Condition(summary: period.shortForecast)
-                    )
-                }
-                guard !days.isEmpty else { throw URLError(.cannotParseResponse) }
-                forecast = Forecast(days: days, source: .weatherService)
+                let days = try await openMeteoDays(for: resolved, parser: parser)
+                try Task.checkCancellation()
+                forecast = Forecast(days: days, source: .openMeteo)
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                try Task.checkCancellation()
+                guard resolved.isUnitedStates else { throw error }
+                let days = try await weatherServiceDays(for: resolved, parser: parser)
+                try Task.checkCancellation()
+                forecast = Forecast(days: days, source: .weatherService)
             }
+        } catch {
+            if !Task.isCancelled { failure = .serviceUnavailable }
         }
+    }
+
+    private func openMeteoDays(for location: ResortForecastLocation, parser: DateFormatter) async throws -> [Day] {
+        let data = try await fetch(forecastURL(for: location))
+        let response = try JSONDecoder().decode(ForecastResponse.self, from: data).daily
+        let days = zip(zip(response.time, response.temperature_2m_max), response.weather_code).compactMap { sample, code -> Day? in
+            guard let date = parser.date(from: sample.0) else { return nil }
+            return Day(date: date, temperature: sample.1, condition: Condition(code: code))
+        }
+        guard days.count == 5, days.contains(where: { $0.temperature != nil }) else {
+            throw URLError(.cannotParseResponse)
+        }
+        return days
+    }
+
+    private func weatherServiceDays(for location: ResortForecastLocation, parser: DateFormatter) async throws -> [Day] {
+        let coordinates = "\(location.latitude.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).precision(.fractionLength(4)))),\(location.longitude.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).precision(.fractionLength(4))))"
+        let point = URL(string: "https://api.weather.gov/points/\(coordinates)")!
+        let pointData = try await fetch(point)
+        let grid = try JSONDecoder().decode(WeatherPointResponse.self, from: pointData).properties.forecast
+        let data = try await fetch(grid)
+        let periods = try JSONDecoder().decode(WeatherResponse.self, from: data).properties.periods
+        var seenDates = Set<String>()
+        let dayKeys = periods.map { String($0.startTime.prefix(10)) }.filter { seenDates.insert($0).inserted }
+        let days = dayKeys.prefix(5).compactMap { key -> Day? in
+            let matches = periods.filter { $0.startTime.hasPrefix(key) }
+            guard let period = matches.first(where: \.isDaytime) ?? matches.first,
+                  let date = parser.date(from: key) else { return nil }
+            let temperature = period.temperature.map { value in
+                period.temperatureUnit == "C" ? value * 1.8 + 32 : value
+            }
+            return Day(date: date, temperature: temperature, condition: Condition(summary: period.shortForecast))
+        }
+        guard days.contains(where: { $0.temperature != nil }) else { throw URLError(.cannotParseResponse) }
+        return days
     }
 
     private func fetch(_ url: URL) async throws -> Data {
@@ -242,6 +291,14 @@ struct BreckenridgeSnowView: View {
         }
     }
 
+    private struct WeatherPointResponse: Decodable {
+        let properties: Properties
+
+        struct Properties: Decodable {
+            let forecast: URL
+        }
+    }
+
     private struct WeatherResponse: Decodable {
         let properties: Properties
 
@@ -252,7 +309,7 @@ struct BreckenridgeSnowView: View {
         struct Period: Decodable {
             let startTime: String
             let isDaytime: Bool
-            let temperature: Int
+            let temperature: Double?
             let temperatureUnit: String
             let shortForecast: String
         }

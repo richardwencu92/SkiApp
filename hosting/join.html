@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Join a trip • Peak Plans</title>
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
+  body { max-width: 28rem; margin: 14vh auto 0; padding: 0 1.5rem; }
+  h1 { font-size: 2.2rem; letter-spacing: -.035em; }
+  p { line-height: 1.5; }
+  a { color: inherit; }
+  code { display: block; font-size: 1.25rem; overflow-wrap: anywhere; margin: 1.25rem 0; }
+  button, .install { font: inherit; padding: .65rem 1rem; border-radius: .5rem; }
+  .install { display: inline-block; background: #173657; color: white; text-decoration: none; margin: .5rem 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Join a Peak Plans trip</h1>
+  <p id="invalid" hidden>Open the full invite link you received from the trip organizer.</p>
+  <div id="invite" hidden>
+    <p>Open this invite again after installing Peak Plans. You can also paste the code into Join Trip in the app.</p>
+    <a id="install" class="install" hidden>Install via TestFlight</a>
+    <p id="install-unavailable">Ask your organizer for the TestFlight invitation if you still need to install Peak Plans.</p>
+    <code id="code"></code>
+    <button type="button" id="copy">Copy invite code</button>
+    <p id="status" role="status"></p>
+  </div>
+</main>
+<script src="/join.js" defer></script>
+</body>
+</html>

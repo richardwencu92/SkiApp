@@ -5,14 +5,14 @@ struct AvailableGearSection: View {
     let onSave: ([TripGearOffer]) -> Bool
 
     @Environment(\.sharedPlanningAccess) private var access
-    @AppStorage("displayName") private var displayName = ""
+    @EnvironmentObject private var account: GoogleAccount
     @State private var editor: GearOfferEditor?
     @State private var showSaveError = false
 
     private var offers: [TripGearOffer] { trip.gearOffers ?? [] }
 
     private var people: [GearPerson] {
-        [GearPerson(id: trip.id, name: displayName.trimmingCharacters(in: .whitespacesAndNewlines))]
+        [GearPerson(id: trip.id, name: account.effectiveDisplayName)]
             + (trip.participants ?? []).map { GearPerson(id: $0.id, name: $0.name) }
     }
 

@@ -20,10 +20,16 @@ struct SharedTripPlanning: Codable {
         ))
     }
 
+    var driverUserIDs: Set<String> {
+        Set(cars.keys.filter { cars[$0]?.isEmpty == false })
+    }
+
     var rentals: [TripRental] {
-        cars.sorted { $0.key < $1.key }.flatMap(\.value).map { car in
+        let drivers = driverUserIDs
+        let passengers = carClaims.filter { !drivers.contains($0.key) }
+        return cars.sorted { $0.key < $1.key }.flatMap(\.value).map { car in
             var car = car
-            car.passengerIDs = occupants(of: car.id, claims: carClaims)
+            car.passengerIDs = occupants(of: car.id, claims: passengers)
             return car
         }
     }
@@ -51,23 +57,24 @@ struct SharedTripPlanning: Codable {
         }
     }
 
-    func lockedRentalDrivers(organizerID: String, members: [SharedTripMember]) -> [UUID: String] {
-        let names = Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.name) })
+    func rentalDrivers(members: [SharedTripMember], userID: String, displayName: String) -> [UUID: String] {
+        var names = Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.name) })
+        names[userID] = displayName
         var drivers: [UUID: String] = [:]
-        for (owner, rentals) in cars where owner != organizerID {
+        for (owner, rentals) in cars {
             for rental in rentals { drivers[rental.id] = names[owner] ?? String(localized: "Participant") }
         }
         return drivers
     }
 
-    func tripViewData(_ trip: SharedTrip, members: [SharedTripMember], userID: String) -> SkiTrip {
-        let drivers = lockedRentalDrivers(organizerID: trip.organizerID, members: members)
+    func tripViewData(_ trip: SharedTrip, members: [SharedTripMember], userID: String, displayName: String) -> SkiTrip {
+        let drivers = rentalDrivers(members: members, userID: userID, displayName: displayName)
         return SkiTrip(
             id: Self.personID(userID),
             name: trip.name, resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate, notes: trip.notes,
             participants: members.filter { $0.id != userID }.map { member in
                 let status: TripParticipant.RSVP = switch member.status {
-                case .invited: .invited
+                case .invited: .maybe
                 case .going: .going
                 case .declined: .declined
                 }
@@ -79,7 +86,7 @@ struct SharedTripPlanning: Codable {
                 rental.driver = drivers[rental.id] ?? rental.driver
                 return rental
             },
-            lodging: property, gearOffers: offers
+            lodging: property, gearOffers: offers, capacity: trip.capacity, finalizedCosts: trip.finalizedCosts
         )
     }
 
@@ -99,8 +106,13 @@ struct SharedTripPlanning: Codable {
                 return car
             }
         }
+        let drivers = driverUserIDs
+        let editableMembers = isOrganizer ? memberIDs : [userID]
         updateAssignments(for: rentals.map { ($0.id, $0.passengerIDs ?? []) },
-                          claims: &carClaims, users: isOrganizer ? memberIDs : [userID])
+                          claims: &carClaims, users: editableMembers.filter { !drivers.contains($0) })
+        for uid in editableMembers where drivers.contains(uid) {
+            carClaims[uid] = nil
+        }
     }
 
     mutating func reviseLodging(_ property: TripLodging, userID: String, memberIDs: [String], isOrganizer: Bool) {
@@ -160,7 +172,7 @@ extension SharedTripStore {
         try await planningDocument(tripID).setData(fields)
     }
 
-    private func planningDocument(_ tripID: String) -> DocumentReference {
+    func planningDocument(_ tripID: String) -> DocumentReference {
         Firestore.firestore().collection("sharedTrips").document(tripID).collection("planning").document("details")
     }
 }

@@ -22,6 +22,10 @@ struct TripRentalCarView: View {
         return examples
     }
 
+    private var assignedPeople: Set<UUID> {
+        Set(rentals.flatMap { $0.passengerIDs ?? [] }).union(access?.rentalDriverIDs ?? [])
+    }
+
     var body: some View {
         List {
             Section {
@@ -39,13 +43,21 @@ struct TripRentalCarView: View {
                             rentalRow(rental)
                         }
 
+                        let isOwnCar = access?.ownedRentalIDs.contains(rental.id) == true
+                        if isOwnCar {
+                            Label("You’re driving", systemImage: "steeringwheel")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+
                         TripSeatControls(
                             trip: trip,
                             members: rental.passengerIDs ?? [],
-                            assigned: Set(rentals.flatMap { $0.passengerIDs ?? [] }),
+                            assigned: assignedPeople,
                             capacity: rental.seats,
-                            joinTitle: "Join Car",
-                            leaveTitle: "Leave Car"
+                            joinTitle: isOwnCar ? "Add Passenger" : "Join Car",
+                            leaveTitle: "Leave Car",
+                            reservedSpots: 1
                         ) { passengers in
                             var updated = rentals
                             guard let index = updated.firstIndex(where: { $0.id == rental.id }) else { return }
@@ -64,11 +76,12 @@ struct TripRentalCarView: View {
             } header: {
                 Text("Drivers")
             } footer: {
-                Text("Seat counts exclude the driver.")
+                Text("Seat counts include the driver.")
             }
             TripCostSummary(
-                costs: rentals.map(\.costCents),
-                participantCount: trip.participantCount
+                costs: trip.finalizedCosts.map { [$0.carCents] } ?? rentals.map(\.costCents),
+                capacity: trip.capacity,
+                finalizedCount: trip.finalizedCosts?.participantCount
             )
         }
         .peakPageBackground()
@@ -80,7 +93,7 @@ struct TripRentalCarView: View {
                 rental: rental,
                 locale: locale,
                 isNew: !rentals.contains { $0.id == rental.id },
-                lockedDriver: access?.lockedRentalDrivers[rental.id] ?? (access?.isOrganizer == false ? access?.displayName : nil)
+                lockedDriver: access?.lockedRentalDrivers[rental.id] ?? access?.displayName
             ) { updated in
                 var revised = rentals
                 if let index = revised.firstIndex(where: { $0.id == rental.id }) {
@@ -109,7 +122,7 @@ struct TripRentalCarView: View {
                 Text(rental.driver)
                     .font(.headline)
                 Spacer()
-                Text("\(rental.seats) seats")
+                Text("\(rental.seats + 1) seats")
                     .foregroundStyle(.secondary)
                 if canEdit(rental) {
                     Image(systemName: "pencil")
@@ -184,9 +197,9 @@ private struct TripRentalForm: View {
                         TextField("Driver", text: $draft.driver)
                     }
                     TextField("Vehicle type", text: $draft.vehicleType)
-                    Stepper("Passenger seats: \(draft.seats)", value: $draft.seats, in: (draft.passengerIDs?.count ?? 0)...15)
+                    Stepper("Total seats: \(draft.seats + 1)", value: $draft.seats, in: (draft.passengerIDs?.count ?? 0)...15)
                 }
-                TripCostField(cost: $cost, locale: locale)
+                TripCostField(cost: $cost, locale: locale, isRequired: isNew)
                 Section("Equipment") {
                     Toggle("AWD", isOn: $draft.hasAWD)
                     Toggle("Ski rack", isOn: $draft.hasSkiRack)
@@ -204,7 +217,7 @@ private struct TripRentalForm: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { finish(with: normalizedDraft) }
-                        .disabled(normalizedDraft.driver.isEmpty || normalizedDraft.vehicleType.isEmpty || !TripCost.isValid(cost, locale: locale))
+                        .disabled(normalizedDraft.driver.isEmpty || normalizedDraft.vehicleType.isEmpty || !TripCost.isValid(cost, locale: locale, required: isNew))
                 }
             }
             .alert("Couldn’t Save Rental Cars", isPresented: $showSaveError) {
