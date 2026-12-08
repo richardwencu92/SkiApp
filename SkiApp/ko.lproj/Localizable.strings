@@ -115,7 +115,6 @@
 "Ski jacket" = "스키 재킷";
 "Snow pants" = "스키 바지";
 "Base layers" = "기능성 내의";
-"Ski socks" = "스키 양말";
 "Packed" = "챙김";
 "Not packed" = "아직 안 챙김";
 "Google Account" = "Google 계정";
@@ -391,10 +390,6 @@
 "Price (USD)" = "가격 (USD)";
 "Reset to Estimated Price" = "예상 가격으로 되돌리기";
 "Enter the adult ticket price for one ski day." = "성인 1일 리프트권 가격을 입력하세요.";
-"Gear rentals are estimated at $60 per day. Arrival and departure days are excluded." = "장비 대여료는 하루 $60으로 계산합니다. 도착일과 출발일은 제외됩니다.";
-"Using your day pass price." = "입력한 일일권 가격을 사용합니다.";
-"Adult weekday estimate from OnTheSnow" = "OnTheSnow 성인 평일 예상 요금";
-"No resort estimate available. Using $150 per ski day." = "리조트 예상 요금이 없어 스키 하루당 $150을 적용합니다.";
 "25% Friends & Family Discount" = "친구 및 가족 25% 할인";
 "Discounted Day Pass per Day" = "할인된 일일권 요금";
 "Include yourself and everyone who can join. The estimate uses this number to split shared costs." = "본인과 여행에 참여할 수 있는 모든 사람을 포함하세요. 공동 비용을 이 인원수로 나누어 예상 분담금을 계산합니다.";
@@ -428,3 +423,13 @@
 "Snow Chains" = "스노 체인";
 "Assign Guest" = "투숙객 배정";
 "Claim for Someone Else" = "다른 사람 대신 예약";
+"Est. per person" = "1인 예상 비용";
+"Gear rentals are estimated at $60 per day. Arrival and departure days are excluded." = "장비 대여료는 하루 $60으로 계산합니다. 도착일과 출발일은 제외됩니다.";
+"Using your day pass price." = "입력한 일일권 가격을 사용합니다.";
+"No resort estimate available. Using $150 per ski day." = "리조트 예상 요금이 없어 스키 하루당 $150을 적용합니다.";
+"Share spare gear" = "여분의 장비를 공유하세요";
+"Tap Offer Gear to lend an item. Tap Claim Gear to reserve something to borrow." = "장비 제공을 눌러 빌려줄 장비를 등록하세요. 장비 예약을 눌러 빌릴 장비를 예약하세요.";
+"Select gear" = "장비 선택";
+"Borrowed" = "빌린 장비";
+
+"Add to Calendar" = "캘린더에 추가";

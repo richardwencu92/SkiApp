@@ -40,12 +40,12 @@ struct ContentView: View {
                 }
                 Section {
                     HomeProfileSummary()
-                        .listRowBackground(PeakTheme.forestSurface)
+                        .listRowBackground(PeakTheme.profileSurface)
                 }
 
-                Label("Upcoming Trips", systemImage: "tree.fill")
-                    .font(.headline)
-                    .foregroundStyle(PeakTheme.pine)
+                Text("Upcoming Trips")
+                    .font(PeakTheme.display(.headline))
+                    .foregroundStyle(PeakTheme.action)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .accessibilityAddTraits(.isHeader)
@@ -75,33 +75,21 @@ struct ContentView: View {
                     let expanded = trip.id == upcoming.first?.id
                     Section {
                         if expanded {
-                            upcomingTripContent(trip, expanded: true, sharedMemberCount: sharedCounts[trip.id])
-                                .padding(16)
-                                .background {
-                                    Color.black.opacity(0.74)
-                                        .mask {
-                                            VStack(spacing: 0) {
-                                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                                                    .frame(height: 60)
-                                                Color.black
-                                            }
-                                        }
-                                        .padding(.top, -60)
-                                        .allowsHitTesting(false)
-                                }
-                                .environment(\.colorScheme, .dark)
-                                .padding(.top, 125)
-                                .background {
-                                    GeometryReader { geometry in
-                                        homeTripCover(trip, height: geometry.size.height)
-                                    }
-                                }
-                                .clipped()
-                                .listRowInsets(EdgeInsets())
-                                .listRowSeparator(.hidden)
+                            VStack(spacing: 0) {
+                                homeTripCover(trip, height: 150)
+                                    .buttonStyle(.borderless)
+                                upcomingTripContent(trip, expanded: true, sharedMemberCount: sharedCounts[trip.id])
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 12)
+                            }
+                            .background(PeakTheme.tripSurface)
+                            .clipShape(.rect(cornerRadius: PeakTheme.coverCornerRadius))
+                            .listRowInsets(EdgeInsets())
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                         } else {
                             upcomingTripContent(trip, expanded: false, sharedMemberCount: sharedCounts[trip.id])
-                                .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
+                                .listRowBackground(PeakTheme.tripSurface)
                         }
                     }
                 }
@@ -120,13 +108,12 @@ struct ContentView: View {
                             }
                         }
                     } label: {
-                        Text("Past Trips").font(.headline)
+                        Text("Past Trips").font(PeakTheme.display(.headline))
                     }
                 }
             }
-            .listStyle(.insetGrouped)
             .listSectionSpacing(10)
-            .peakPageBackground()
+            .peakTripList()
             .navigationDestination(for: TripDestination.self) { destination in
                 let preview = createdTripPreview.flatMap { $0.previewID == destination.id ? $0 : nil }
                 Group {
@@ -335,7 +322,7 @@ struct ContentView: View {
     private func tripPreview(_ trip: SkiTrip, expanded: Bool, sharedMemberCount: Int?) -> some View {
         VStack(alignment: .leading, spacing: expanded ? 8 : 5) {
             Text(trip.name)
-                .font(expanded ? .title3.weight(.semibold) : .headline)
+                .font(PeakTheme.display(expanded ? .title3 : .headline, weight: .bold))
             Text(ResortCatalog.region(for: trip.resort).map { "\(trip.resort), \($0)" } ?? trip.resort)
                 .font(.subheadline)
             Text(trip.dateLabel(locale: locale))

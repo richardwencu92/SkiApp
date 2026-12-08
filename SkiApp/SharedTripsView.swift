@@ -402,10 +402,14 @@ struct SharedTripDetail: View {
                         finalizedCount: trip.finalizedCosts?.participantCount,
                         canFinalize: isOrganizer && !finalizingCosts && !savingPlanning && enteredCosts.contains { $0 != nil },
                         onFinalize: { confirmingFinalization = true },
-                        personalSkiCost: personalSkiCosts.estimate(days: PersonalSkiCosts.skiDays(
-                            from: trip.startDate, to: trip.endDate
-                        ), resort: trip.resort),
-                        showsSection: false,
+                        personalSkiCost: personalSkiCosts.estimate(
+                            days: PersonalSkiCosts.skiDays(from: trip.startDate, to: trip.endDate),
+                            resort: trip.resort,
+                            excludingRentalGear: TripGearOffer.borrowedMask(
+                                for: SharedTripPlanning.personID(store.userID), in: planning.offers, locale: locale
+                            )
+                        ),
+                        isCompact: true,
                         emptyMessage: "Cost will be calculated from car, lodging, gear rentals, and lift tickets."
                     )
                     .environment(\.sharedPlanningAccess, SharedPlanningAccess(
@@ -413,9 +417,9 @@ struct SharedTripDetail: View {
                     ))
                 }
                 if !trip.notes.isEmpty { Text(trip.notes) }
+                AddTripToCalendarButton(trip: trip.preview)
+                ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
             }
-
-            ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
 
             Section("Participants") {
                 ForEach(members) { member in
@@ -466,7 +470,7 @@ struct SharedTripDetail: View {
                 Text(error).foregroundStyle(.secondary)
             }
         }
-        .peakPageBackground()
+        .peakTripList()
     }
 
     private func finalizeCosts() async {

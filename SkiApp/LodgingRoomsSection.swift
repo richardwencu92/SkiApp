@@ -76,7 +76,7 @@ struct LodgingRoomsSection: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(room.name, systemImage: "bed.double")
-                    .font(.headline)
+                    .font(PeakTheme.display(.headline))
                 if canManageRooms {
                     Spacer()
                     Menu {

@@ -64,6 +64,7 @@ struct TripLodgingView: View {
                         }
                     }
                 }
+                .peakTripList()
             } else {
                 ContentUnavailableView {
                     Label("No lodging added", systemImage: "bed.double")
@@ -73,9 +74,9 @@ struct TripLodgingView: View {
                             .buttonStyle(.borderedProminent)
                     }
                 }
+                .peakPageBackground()
             }
         }
-        .peakPageBackground()
         .toolbar {
             if trip.lodging != nil && access?.isOrganizer != false {
                 ToolbarItem(placement: .primaryAction) {

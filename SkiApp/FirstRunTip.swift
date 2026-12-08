@@ -2,7 +2,7 @@ import SwiftUI
 
 struct FirstRunTip: View {
     enum Topic: String {
-        case welcome, createTrip, profile, tripTabs
+        case welcome, createTrip, profile, tripTabs, gearShare
 
         var title: LocalizedStringKey {
             switch self {
@@ -10,6 +10,7 @@ struct FirstRunTip: View {
             case .createTrip: "Start with the basics"
             case .profile: "Make your profile yours"
             case .tripTabs: "Explore your trip tabs"
+            case .gearShare: "Share spare gear"
             }
         }
 
@@ -19,6 +20,7 @@ struct FirstRunTip: View {
             case .createTrip: "Pick a resort and dates, then set how many people can join, including you. You can invite friends after you create the trip."
             case .profile: "Add a display name, a photo, and your skiing or snowboarding level."
             case .tripTabs: "Use the tabs below to add flights, coordinate rides, pick a room, and check your gear."
+            case .gearShare: "Tap Offer Gear to lend an item. Tap Claim Gear to reserve something to borrow."
             }
         }
 
@@ -37,7 +39,7 @@ struct FirstRunTip: View {
         if !dismissed {
             VStack(alignment: .leading, spacing: 8) {
                 Text(topic.title)
-                    .font(.headline)
+                    .font(PeakTheme.display(.headline))
                 Text(topic.message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

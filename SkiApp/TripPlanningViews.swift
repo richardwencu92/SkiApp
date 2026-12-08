@@ -36,15 +36,18 @@ struct TripSectionSelector: View {
                                 .font(.body)
                                 .accessibilityHidden(true)
                             Text(LocalizedStringKey(section.rawValue))
-                                .font(.caption2)
+                                .font(PeakTheme.display(.caption2))
                                 .multilineTextAlignment(.center)
                         }
-                        .foregroundStyle(selectedSection == section ? PeakTheme.pine : .secondary)
+                        .foregroundStyle(selectedSection == section ? PeakTheme.action : .secondary)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background {
+                        .overlay(alignment: .bottom) {
                             if selectedSection == section {
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(PeakTheme.forestSurface)
+                                Rectangle()
+                                    .fill(PeakTheme.action)
+                                    .frame(width: 24, height: 2)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .contentShape(Rectangle())
@@ -97,17 +100,34 @@ struct TripGearView: View {
         _packedGear = AppStorage(wrappedValue: 0, "packedGear.\(key)")
     }
 
+    private var borrowedMask: Int {
+        TripGearOffer.borrowedMask(for: trip.id, in: trip.gearOffers ?? [], locale: locale)
+    }
+
     var body: some View {
+        let borrowed = borrowedMask
+        let otherBorrowed = (trip.gearOffers ?? []).filter {
+            $0.claimedBy == trip.id && $0.resolvedChecklistItem(locale: locale) == nil
+        }
         List {
+            AvailableGearSection(trip: trip, onSave: onSaveOffers)
+
             Section("Gear") {
-                ForEach([GearItem.skis, .boots, .poles, .helmet, .goggles]) { item in
-                    checklistRow(item)
+                ForEach(TripGearItem.equipment) { item in
+                    checklistRow(item, borrowed: borrowed)
+                }
+                ForEach(otherBorrowed) { offer in
+                    LabeledContent {
+                        borrowedStatus
+                    } label: {
+                        Text(verbatim: offer.item)
+                    }
                 }
             }
 
             Section("Clothing") {
-                ForEach([GearItem.gloves, .jacket, .snowPants, .layers, .socks]) { item in
-                    checklistRow(item)
+                ForEach(TripGearItem.clothing) { item in
+                    checklistRow(item, borrowed: borrowed)
                 }
             }
 
@@ -130,7 +150,7 @@ struct TripGearView: View {
                     if personalSkiCosts.friendsAndFamilyDiscount {
                         LabeledContent("Discounted Day Pass per Day") {
                             Text(personalSkiCosts.dayTicketRate(for: trip.resort)
-                                .formatted(.currency(code: "USD").locale(locale)))
+                                .formatted(TripCost.displayFormat(locale: locale)))
                         }
                     }
                 }
@@ -139,7 +159,7 @@ struct TripGearView: View {
                 blackoutNotice
             }
 
-            if personalSkiCosts.rentalGear != 0 || personalSkiCosts.liftPass == .dayPasses {
+            if personalSkiCosts.rentalGear & ~borrowed != 0 || personalSkiCosts.liftPass == .dayPasses {
                 let days = PersonalSkiCosts.skiDays(from: trip.startDate, to: trip.endDate)
                 Section {
                     LabeledContent("Ski Days") { Text(days, format: .number) }
@@ -150,14 +170,14 @@ struct TripGearView: View {
                         } label: {
                             LabeledContent("Day Pass per Day") {
                                 Text(TripCost.amount(personalSkiCosts.dayTicketCents(for: trip.resort))
-                                    .formatted(.currency(code: "USD").locale(locale)))
+                                    .formatted(TripCost.displayFormat(locale: locale)))
                                 Image(systemName: "pencil")
                                     .accessibilityHidden(true)
                             }
                         }
                     }
                     LabeledContent("Gear Rentals & Day Passes") {
-                        Text(personalSkiCosts.estimate(days: days, resort: trip.resort).formatted(.currency(code: "USD").locale(locale)))
+                        Text(personalSkiCosts.estimate(days: days, resort: trip.resort, excludingRentalGear: borrowed).formatted(TripCost.displayFormat(locale: locale)))
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
@@ -165,19 +185,15 @@ struct TripGearView: View {
                         if personalSkiCosts.liftPass == .dayPasses {
                             if personalSkiCosts.dayTicketOverride != nil {
                                 Text("Using your day pass price.")
-                            } else if ResortDayTicketRates.publishedCents(for: trip.resort) != nil {
-                                Link("Adult weekday estimate from OnTheSnow", destination: ResortDayTicketRates.source)
-                            } else {
+                            } else if ResortDayTicketRates.publishedCents(for: trip.resort) == nil {
                                 Text("No resort estimate available. Using $150 per ski day.")
                             }
                         }
                     }
                 }
             }
-
-            AvailableGearSection(trip: trip, onSave: onSaveOffers)
         }
-        .peakPageBackground()
+        .peakTripList()
         .alert("Day Pass per Day", isPresented: $editingDayTicket) {
             TextField("Price (USD)", text: $dayTicketInput)
                 .keyboardType(.decimalPad)
@@ -236,13 +252,19 @@ struct TripGearView: View {
     private var packedItems: Int {
         let legacyOuterwear = 1 << 6
         guard packedGear & legacyOuterwear != 0 else { return packedGear }
-        return (packedGear & ~legacyOuterwear) | GearItem.jacket.mask | GearItem.snowPants.mask
+        return (packedGear & ~legacyOuterwear) | TripGearItem.jacket.mask | TripGearItem.snowPants.mask
     }
 
     @ViewBuilder
-    private func checklistRow(_ item: GearItem) -> some View {
+    private func checklistRow(_ item: TripGearItem, borrowed: Int = 0) -> some View {
         let isPacked = packedItems & item.mask != 0
-        if item.canRent {
+        if borrowed & item.mask != 0 {
+            LabeledContent {
+                borrowedStatus
+            } label: {
+                gearLabel(item)
+            }
+        } else if item.canRent {
             let status: GearStatus = personalSkiCosts.rentalGear & item.mask != 0 ? .rent : (isPacked ? .packed : .notPacked)
             LabeledContent {
                 Picker(LocalizedStringKey(item.title), selection: Binding(
@@ -276,7 +298,12 @@ struct TripGearView: View {
         }
     }
 
-    private func gearLabel(_ item: GearItem) -> some View {
+    private var borrowedStatus: some View {
+        Label("Borrowed", systemImage: "checkmark.circle.fill")
+            .foregroundStyle(PeakTheme.action)
+    }
+
+    private func gearLabel(_ item: TripGearItem) -> some View {
         HStack(spacing: 12) {
             item.icon
                 .foregroundStyle(.secondary)
@@ -288,7 +315,7 @@ struct TripGearView: View {
         .frame(minHeight: 28)
     }
 
-    private func setGearStatus(_ status: GearStatus, for item: GearItem) {
+    private func setGearStatus(_ status: GearStatus, for item: TripGearItem) {
         packedGear = status == .packed ? packedItems | item.mask : packedItems & ~item.mask
         personalSkiCosts.rentalGear = status == .rent ? personalSkiCosts.rentalGear | item.mask : personalSkiCosts.rentalGear & ~item.mask
     }
@@ -315,46 +342,22 @@ struct TripGearView: View {
             self == .dayPasses ? "Day Pass" : LocalizedStringKey(rawValue)
         }
     }
+}
 
-    private enum GearItem: Int, Identifiable {
-        case skis = 0, boots = 1, poles = 2, helmet = 3, goggles = 4
-        case gloves = 5, layers = 7, socks = 8, pass = 9, jacket = 10, snowPants = 11
-
-        var id: Self { self }
-        var mask: Int { 1 << rawValue }
-        var canRent: Bool { self == .skis || self == .boots || self == .poles || self == .helmet }
-
-        @ViewBuilder
-        var icon: some View {
-            switch self {
-            case .skis: Image(systemName: "figure.skiing.downhill")
-            case .boots: SnowGearIcon(item: .boots).stroke(lineWidth: 1.65)
-            case .poles: SnowGearIcon(item: .poles).stroke(lineWidth: 1.65)
-            case .helmet: SnowGearIcon(item: .helmet).stroke(lineWidth: 1.65)
-            case .goggles: SnowGearIcon(item: .goggles).stroke(lineWidth: 1.65)
-            case .gloves: Image(systemName: "hand.raised.fill")
-            case .jacket: Image(systemName: "jacket.fill")
-            case .snowPants: SnowGearIcon(item: .snowPants).stroke(lineWidth: 1.65)
-            case .layers: Image(systemName: "tshirt.fill")
-            case .socks: Text(verbatim: "🧦")
-            case .pass: Image(systemName: "ticket.fill")
-            }
-        }
-
-        var title: String {
-            switch self {
-            case .skis: "Skis or snowboard"
-            case .boots: "Boots"
-            case .poles: "Poles"
-            case .helmet: "Helmet"
-            case .goggles: "Goggles"
-            case .gloves: "Gloves or mittens"
-            case .jacket: "Ski jacket"
-            case .snowPants: "Snow pants"
-            case .layers: "Base layers"
-            case .socks: "Ski socks"
-            case .pass: "Lift Tickets"
-            }
+extension TripGearItem {
+    @ViewBuilder
+    var icon: some View {
+        switch self {
+        case .skis: Image(systemName: "figure.skiing.downhill")
+        case .boots: SnowGearIcon(item: .boots).stroke(lineWidth: 1.65)
+        case .poles: SnowGearIcon(item: .poles).stroke(lineWidth: 1.65)
+        case .helmet: SnowGearIcon(item: .helmet).stroke(lineWidth: 1.65)
+        case .goggles: SnowGearIcon(item: .goggles).stroke(lineWidth: 1.65)
+        case .gloves: Image(systemName: "hand.raised.fill")
+        case .jacket: Image(systemName: "jacket.fill")
+        case .snowPants: SnowGearIcon(item: .snowPants).stroke(lineWidth: 1.65)
+        case .layers: Image(systemName: "tshirt.fill")
+        case .pass: Image(systemName: "ticket.fill")
         }
     }
 }

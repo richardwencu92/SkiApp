@@ -115,7 +115,6 @@
 "Ski jacket" = "Chaqueta de esquí";
 "Snow pants" = "Pantalones de nieve";
 "Base layers" = "Ropa térmica";
-"Ski socks" = "Calcetines de esquí";
 "Packed" = "Preparado";
 "Not packed" = "Sin preparar";
 "Google Account" = "Cuenta de Google";
@@ -391,10 +390,6 @@
 "Price (USD)" = "Precio (USD)";
 "Reset to Estimated Price" = "Restablecer el precio estimado";
 "Enter the adult ticket price for one ski day." = "Ingresa el precio de un pase de adulto para un día de esquí.";
-"Gear rentals are estimated at $60 per day. Arrival and departure days are excluded." = "El alquiler de equipo se estima en $60 por día. Se excluyen los días de llegada y salida.";
-"Using your day pass price." = "Se usa tu precio del pase diario.";
-"Adult weekday estimate from OnTheSnow" = "Precio estimado para adultos entre semana de OnTheSnow";
-"No resort estimate available. Using $150 per ski day." = "No hay estimación del centro. Se usan $150 por día de esquí.";
 "25% Friends & Family Discount" = "25 % de descuento para amigos y familiares";
 "Discounted Day Pass per Day" = "Precio diario con descuento";
 "Include yourself and everyone who can join. The estimate uses this number to split shared costs." = "Inclúyete y cuenta a todas las personas que pueden unirse. El cálculo usa este número para repartir los costos compartidos.";
@@ -428,3 +423,13 @@
 "Snow Chains" = "Cadenas para nieve";
 "Assign Guest" = "Asignar huésped";
 "Claim for Someone Else" = "Reservar para otra persona";
+"Est. per person" = "Est. por persona";
+"Gear rentals are estimated at $60 per day. Arrival and departure days are excluded." = "El alquiler de equipo se estima en $60 por día. Se excluyen los días de llegada y salida.";
+"Using your day pass price." = "Se usa tu precio del pase diario.";
+"No resort estimate available. Using $150 per ski day." = "No hay estimación del centro. Se usan $150 por día de esquí.";
+"Share spare gear" = "Comparte tu equipo de sobra";
+"Tap Offer Gear to lend an item. Tap Claim Gear to reserve something to borrow." = "Toca Ofrecer equipo para prestar un artículo. Toca Reservar equipo para apartar algo que quieras pedir prestado.";
+"Select gear" = "Elige equipo";
+"Borrowed" = "Prestado";
+
+"Add to Calendar" = "Añadir al calendario";

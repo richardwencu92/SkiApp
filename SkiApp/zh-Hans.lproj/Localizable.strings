@@ -115,7 +115,6 @@
 "Ski jacket" = "滑雪外套";
 "Snow pants" = "滑雪裤";
 "Base layers" = "贴身保暖衣";
-"Ski socks" = "滑雪袜";
 "Packed" = "已打包";
 "Not packed" = "未打包";
 "Google Account" = "Google 账号";
@@ -391,10 +390,6 @@
 "Price (USD)" = "价格（美元）";
 "Reset to Estimated Price" = "恢复预估价格";
 "Enter the adult ticket price for one ski day." = "请输入一日成人滑雪票的价格。";
-"Gear rentals are estimated at $60 per day. Arrival and departure days are excluded." = "装备租赁费用按每天 $60 估算，不含抵达与离开当天。";
-"Using your day pass price." = "正在使用你输入的日票价格。";
-"Adult weekday estimate from OnTheSnow" = "OnTheSnow 成人工作日预估票价";
-"No resort estimate available. Using $150 per ski day." = "暂无雪场预估票价，按每个滑雪日 150 美元计算。";
 "25% Friends & Family Discount" = "亲友优惠 25%";
 "Discounted Day Pass per Day" = "折后日票价格";
 "Include yourself and everyone who can join. The estimate uses this number to split shared costs." = "请把自己和所有可以加入的人都算在内。预估时会按这个人数分摊共同费用。";
@@ -428,3 +423,13 @@
 "Snow Chains" = "防滑链";
 "Assign Guest" = "分配住客";
 "Claim for Someone Else" = "替他人预留";
+"Est. per person" = "每人预估费用";
+"Gear rentals are estimated at $60 per day. Arrival and departure days are excluded." = "装备租赁费用按每天 $60 估算，不含抵达与离开当天。";
+"Using your day pass price." = "正在使用你输入的日票价格。";
+"No resort estimate available. Using $150 per ski day." = "暂无雪场预估票价，按每个滑雪日 150 美元计算。";
+"Share spare gear" = "分享备用装备";
+"Tap Offer Gear to lend an item. Tap Claim Gear to reserve something to borrow." = "点按“提供装备”来出借物品。点按“认领装备”来预约想借用的装备。";
+"Select gear" = "选择装备";
+"Borrowed" = "已借用";
+
+"Add to Calendar" = "添加到日历";

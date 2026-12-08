@@ -49,7 +49,7 @@ struct ResortSnowForecastView: View {
 
     var body: some View {
         let request = request
-        Section {
+        Group {
             forecastRow
                 .task(id: request) { await load(request) }
 
@@ -70,10 +70,8 @@ struct ResortSnowForecastView: View {
                     Label("Official Breckenridge Snow Report", systemImage: "arrow.up.right.square")
                 }
             }
-        } header: {
-            HStack {
-                Text("Snow Forecast")
-                if forecast?.source == .openMeteo {
+            if forecast?.source == .openMeteo {
+                HStack {
                     Spacer()
                     Menu {
                         Link("Forecast by Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
@@ -81,14 +79,11 @@ struct ResortSnowForecastView: View {
                     } label: {
                         Label("Forecast by Open-Meteo", systemImage: "info.circle")
                             .labelStyle(.iconOnly)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
                     }
                 }
-            }
-        } footer: {
-            if forecast?.source == .weatherService, let location {
+            } else if forecast?.source == .weatherService, let location {
                 Link("Conditions forecast by the National Weather Service", destination: weatherPage(for: location))
+                    .font(.caption)
             }
         }
     }
@@ -102,7 +97,7 @@ struct ResortSnowForecastView: View {
                 dayCard(day, date: date)
             }
         }
-        .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8))
+        .listRowInsets(EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8))
     }
 
     private func dayCard(_ day: Day?, date: Date?) -> some View {
@@ -112,25 +107,25 @@ struct ResortSnowForecastView: View {
         dayOfMonth.timeZone = .gmt
 
         let isUnavailable = day?.temperature == nil
-        return VStack(spacing: 7) {
+        return VStack(spacing: 3) {
             Text(verbatim: date?.formatted(weekday) ?? "—")
                 .font(.caption.weight(.semibold))
             Text(verbatim: date?.formatted(dayOfMonth) ?? "—")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             Image(systemName: isUnavailable ? "mountain.2.fill" : (day?.condition.icon ?? "cloud"))
-                .font(.title3)
+                .font(.subheadline)
                 .foregroundStyle(isUnavailable ? Color.secondary : PeakTheme.accent)
                 .accessibilityHidden(true)
 
             if let temperature = day?.temperature {
                 Text("\(temperature, format: .number.precision(.fractionLength(0)))°F")
-                    .font(.callout.weight(.semibold).monospacedDigit())
+                    .font(.caption.weight(.semibold).monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             } else {
                 Text("—")
-                    .font(.callout)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -141,8 +136,8 @@ struct ResortSnowForecastView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 4)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 101, alignment: .top)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .top)
         .background((isUnavailable ? Color.gray : PeakTheme.accent).opacity(0.09), in: .rect(cornerRadius: 11))
         .accessibilityElement(children: .combine)
         .accessibilityHidden(date == nil)

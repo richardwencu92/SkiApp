@@ -38,8 +38,14 @@ enum TripCost {
         return costs.reduce(Decimal.zero) { $0 + amount($1) }
     }
 
+    static func displayFormat(locale: Locale) -> Decimal.FormatStyle.Currency {
+        Decimal.FormatStyle.Currency(code: "USD", locale: locale)
+            .precision(.fractionLength(0))
+            .rounded(rule: .toNearestOrAwayFromZero)
+    }
+
     static func input(_ cents: Int64?, locale: Locale) -> String {
-        cents.map { amount($0).formatted(.number.locale(locale).precision(.fractionLength(2))) } ?? ""
+        cents.map { amount($0).formatted(.number.locale(locale).precision(.fractionLength(0...2))) } ?? ""
     }
 
     static func isValid(_ input: String, locale: Locale, required: Bool = false) -> Bool {
@@ -127,8 +133,8 @@ struct PersonalSkiCosts: DynamicProperty {
         return rounded
     }
 
-    func estimate(days: Int, resort: String) -> Decimal {
-        let rentalRate = rentalGear != 0 ? TripCost.amount(Int64(Self.rentalCents)) : 0
+    func estimate(days: Int, resort: String, excludingRentalGear borrowed: Int = 0) -> Decimal {
+        let rentalRate = rentalGear & ~borrowed != 0 ? TripCost.amount(Int64(Self.rentalCents)) : 0
         let ticketRate = liftPass == .dayPasses ? dayTicketRate(for: resort) : 0
         return Decimal(days) * (rentalRate + ticketRate)
     }
@@ -168,6 +174,28 @@ struct TripCostField: View {
     }
 }
 
+struct TripCostDisclosure<Content: View>: View {
+    let estimate: Decimal?
+    @ViewBuilder let content: () -> Content
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        DisclosureGroup {
+            content()
+                .font(.subheadline)
+        } label: {
+            HStack {
+                Text("Est. per person")
+                Spacer(minLength: 8)
+                Text(estimate?.formatted(TripCost.displayFormat(locale: locale)) ?? "—")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(PeakTheme.action)
+            }
+            .font(.subheadline)
+        }
+    }
+}
+
 struct TripCostSummary: View {
     let costs: [Int64?]
     let capacity: Int?
@@ -175,14 +203,33 @@ struct TripCostSummary: View {
     var canFinalize = false
     var onFinalize: (() -> Void)?
     var personalSkiCost: Decimal?
-    var showsSection = true
+    var isCompact = false
     var emptyMessage: LocalizedStringKey = "No costs entered yet."
 
     @Environment(\.locale) private var locale
     @Environment(\.sharedPlanningAccess) private var access
 
+    private var total: Decimal? { TripCost.total(costs.compactMap { $0 }) }
+
+    private var share: Decimal? {
+        total.flatMap { TripCost.perPerson(total: $0, headcount: finalizedCount ?? capacity) }
+    }
+
+    private var estimate: Decimal? {
+        if let share { return share + (personalSkiCost ?? 0) }
+        if total == nil, let personalSkiCost, personalSkiCost > 0 { return personalSkiCost }
+        return nil
+    }
+
     var body: some View {
-        if showsSection {
+        if isCompact {
+            TripCostDisclosure(estimate: estimate) {
+                rows
+                notes
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } else {
             Section {
                 rows
             } header: {
@@ -190,20 +237,12 @@ struct TripCostSummary: View {
             } footer: {
                 notes
             }
-        } else {
-            rows
-            notes
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder
     private var rows: some View {
-        let enteredCosts = costs.compactMap { $0 }
-        let total = TripCost.total(enteredCosts)
-        let share = total.flatMap { TripCost.perPerson(total: $0, headcount: finalizedCount ?? capacity) }
-        let currency = Decimal.FormatStyle.Currency(code: "USD", locale: locale)
+        let currency = TripCost.displayFormat(locale: locale)
         if let total {
             if access?.isOrganizer != false {
                 LabeledContent(personalSkiCost == nil ? "Total Cost" : "Shared Trip Total") {
@@ -227,7 +266,7 @@ struct TripCostSummary: View {
                     Text(personalSkiCost.formatted(currency))
                 }
             }
-            if let share {
+            if !isCompact, let share {
                 LabeledContent("Your Estimated Cost") {
                     Text((share + personalSkiCost).formatted(currency))
                 }

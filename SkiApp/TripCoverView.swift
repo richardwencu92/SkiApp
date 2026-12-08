@@ -80,7 +80,7 @@ struct TripCoverView: View {
                 .accessibilityLabel(label)
         }
         .frame(height: height)
-        .clipShape(.rect(cornerRadius: fillsCard ? 0 : 20))
+        .clipShape(.rect(cornerRadius: fillsCard ? 0 : PeakTheme.coverCornerRadius))
     }
 
     private func credits(author: String, source: URL, license: String, licenseURL: URL) -> some View {
@@ -96,7 +96,7 @@ struct TripCoverView: View {
     private var placeholder: some View {
         AlpineCoverBackdrop()
             .frame(height: height)
-            .clipShape(.rect(cornerRadius: fillsCard ? 0 : 20))
+            .clipShape(.rect(cornerRadius: fillsCard ? 0 : PeakTheme.coverCornerRadius))
             .accessibilityHidden(true)
     }
 }
@@ -106,12 +106,17 @@ struct AlpineCoverBackdrop: View {
         GeometryReader { geometry in
             let size = min(geometry.size.height, geometry.size.width) * 0.42
             ZStack {
-                LinearGradient(colors: [PeakTheme.highlight, PeakTheme.forestSurface],
+                LinearGradient(colors: [PeakTheme.coverSky, PeakTheme.highlight],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
+
+                Circle()
+                    .fill(PeakTheme.coverSun)
+                    .frame(width: size * 0.36)
+                    .offset(x: size * 0.48, y: -size * 0.44)
 
                 Image(systemName: "mountain.2.fill")
                     .font(.system(size: size, weight: .light))
-                    .foregroundStyle(PeakTheme.accent.opacity(0.6))
+                    .foregroundStyle(PeakTheme.coverRidge)
                     .offset(y: -size * 0.14)
 
                 HStack(alignment: .bottom, spacing: 5) {

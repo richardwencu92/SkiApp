@@ -115,7 +115,6 @@
 "Ski jacket" = "Ski jacket";
 "Snow pants" = "Snow pants";
 "Base layers" = "Base layers";
-"Ski socks" = "Ski socks";
 "Packed" = "Packed";
 "Not packed" = "Not packed";
 "Google Account" = "Google Account";
@@ -373,7 +372,10 @@
 "Includes Tahoe Value Pass Saturdays. Epic restrictions vary by pass." = "Includes Tahoe Value Pass Saturdays. Epic restrictions vary by pass.";
 "Epic restrictions vary by pass. Check your exact pass for access." = "Epic restrictions vary by pass. Check your exact pass for access.";
 "Reset to Estimated Price" = "Reset to Estimated Price";
-"Adult weekday estimate from OnTheSnow" = "Adult weekday estimate from OnTheSnow";
-"No resort estimate available. Using $150 per ski day." = "No resort estimate available. Using $150 per ski day.";
 "Include yourself and everyone who can join. The estimate uses this number to split shared costs." = "Include yourself and everyone who can join. The estimate uses this number to split shared costs.";
 "Choose a number" = "Choose a number";
+"Gear rentals are estimated at $60 per day. Arrival and departure days are excluded." = "Gear rentals are estimated at $60 per day. Arrival and departure days are excluded.";
+"Using your day pass price." = "Using your day pass price.";
+"No resort estimate available. Using $150 per ski day." = "No resort estimate available. Using $150 per ski day.";
+
+"Add to Calendar" = "Add to Calendar";

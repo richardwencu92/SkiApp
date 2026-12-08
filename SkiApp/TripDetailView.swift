@@ -100,14 +100,15 @@ struct TripDetailView: View {
             Section {
                 ResortDetailRows(resort: trip.resort)
                 Label(trip.dateLabel(locale: locale), systemImage: "calendar")
-                costRow("Estimated Total", amount: totalCost, icon: "dollarsign.circle")
-                costRow("Estimated Per Person", amount: individualCost, icon: "person.crop.circle")
-                Button("Preview Participant Costs") { showParticipantCosts = true }
-                    .buttonStyle(.borderless)
+                TripCostDisclosure(estimate: individualCost) {
+                    costRow("Estimated Total", amount: totalCost, icon: "dollarsign.circle")
+                    Button("Preview Participant Costs") { showParticipantCosts = true }
+                        .buttonStyle(.borderless)
+                }
+                AddTripToCalendarButton(trip: trip)
+                ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
+                    .id(trip.resort)
             }
-
-            ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
-                .id(trip.resort)
 
             Section {
                 LabeledContent {
@@ -191,7 +192,7 @@ struct TripDetailView: View {
                 }
             }
         }
-        .peakPageBackground()
+        .peakTripList()
         .sheet(isPresented: $showParticipantCosts) {
             NavigationStack {
                 List {
@@ -239,7 +240,7 @@ struct TripDetailView: View {
     private func costRow(_ title: LocalizedStringKey, amount: Decimal?, icon: String) -> some View {
         LabeledContent {
             if let amount {
-                Text(amount.formatted(.currency(code: "USD").locale(locale)))
+                Text(amount.formatted(TripCost.displayFormat(locale: locale)))
             } else {
                 Text("Not set")
             }

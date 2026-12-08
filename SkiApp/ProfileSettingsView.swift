@@ -24,39 +24,29 @@ struct HomeProfileSummary: View {
     @AppStorage("profileSnowboardingLevel") private var snowboardingLevel: String?
     @State private var isShowingProfile = false
 
-    private var name: String { account.effectiveDisplayName }
-
-    private var skier: SkiLevel? { skiingLevel.flatMap(SkiLevel.init(rawValue:)) }
-    private var snowboarder: SkiLevel? { snowboardingLevel.flatMap(SkiLevel.init(rawValue:)) }
-
     var body: some View {
         Button {
             isShowingProfile = true
         } label: {
-            HStack(spacing: 14) {
-                ProfileAvatar(photoData: profilePhoto)
+            HStack(spacing: 12) {
+                ProfileAvatar(photoData: profilePhoto, size: 44)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 5) {
                     Group {
-                        if name.isEmpty {
+                        if account.effectiveDisplayName.isEmpty {
                             Text("Profile")
                         } else {
-                            Text(verbatim: name)
+                            Text(verbatim: account.effectiveDisplayName)
                         }
                     }
-                    .font(.headline)
+                    .font(PeakTheme.display(.headline))
 
-                    if let skier {
-                        sport("Skier", icon: "figure.skiing.downhill", level: skier)
+                    if let skiingLevel, let level = SkiLevel(rawValue: skiingLevel) {
+                        sport("Skier", icon: "figure.skiing.downhill", level: level)
                     }
-                    if let snowboarder {
-                        sport("Snowboarder", icon: "figure.snowboarding", level: snowboarder)
-                    }
-                    if skier == nil && snowboarder == nil {
-                        Text("Set your sport levels")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    if let snowboardingLevel, let level = SkiLevel(rawValue: snowboardingLevel) {
+                        sport("Snowboarder", icon: "figure.snowboarding", level: level)
                     }
                 }
 
@@ -67,7 +57,7 @@ struct HomeProfileSummary: View {
                     .accessibilityHidden(true)
             }
             .foregroundStyle(.primary)
-            .padding(.vertical, 8)
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }

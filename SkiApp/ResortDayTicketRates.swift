@@ -1,7 +1,4 @@
-import Foundation
-
 enum ResortDayTicketRates {
-    static let source = URL(string: "https://www.onthesnow.com/united-states/lift-tickets")!
     static let fallbackCents = 15_000
 
     static func publishedCents(for resort: String) -> Int? {
@@ -10,6 +7,7 @@ enum ResortDayTicketRates {
     }
 
     // Published adult weekday USD rates, collected December 2026 for the 2026–27 season.
+    // Source: https://www.onthesnow.com/united-states/lift-tickets
     // These planning estimates can differ from the price for a particular date.
     private static let adultWeekdayCents = [
         "Alta Ski Area": 22400,

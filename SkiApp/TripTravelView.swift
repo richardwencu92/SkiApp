@@ -17,7 +17,7 @@ struct TripTravelView: View {
                 flightSection(for: participant.name, id: participant.id)
             }
         }
-        .peakPageBackground()
+        .peakTripList()
         .sheet(item: $editor) { editor in
             TripFlightForm(
                 name: editor.name,

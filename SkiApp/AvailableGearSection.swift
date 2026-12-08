@@ -5,9 +5,11 @@ struct AvailableGearSection: View {
     let onSave: ([TripGearOffer]) -> Bool
 
     @Environment(\.sharedPlanningAccess) private var access
+    @Environment(\.locale) private var locale
     @EnvironmentObject private var account: GoogleAccount
     @State private var editor: GearOfferEditor?
     @State private var showSaveError = false
+    @AppStorage(FirstRunTip.Topic.gearShare.storageKey) private var dismissedGearShareTip = false
 
     private var offers: [TripGearOffer] { trip.gearOffers ?? [] }
 
@@ -18,6 +20,13 @@ struct AvailableGearSection: View {
 
     var body: some View {
         Section {
+            if !dismissedGearShareTip {
+                FirstRunTip(.gearShare)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+
             if offers.isEmpty {
                 Text("No spare gear listed yet.")
                     .foregroundStyle(.secondary)
@@ -38,7 +47,7 @@ struct AvailableGearSection: View {
             }
         }
         .sheet(item: $editor) { editor in
-            GearOfferForm(people: people.filter { canManage($0.id) }, defaultLender: trip.id, existing: editor.offer) { offer in
+            GearOfferForm(people: people.filter { canManage($0.id) }, defaultLender: trip.id, existing: editor.offer, locale: locale) { offer in
                 guard let existing = editor.offer else { return onSave(offers + [offer]) }
                 guard let index = offers.firstIndex(where: { $0.id == existing.id }),
                       canManage(offers[index].offeredBy) else { return false }
@@ -58,7 +67,8 @@ struct AvailableGearSection: View {
         let otherClaimants = people.filter { $0.id != trip.id && $0.id != offer.offeredBy && canManage($0.id) }
 
         return VStack(alignment: .leading, spacing: 6) {
-            Label(offer.item, systemImage: "shippingbox")
+            Label(offer.resolvedChecklistItem(locale: locale)?.displayName(locale: locale) ?? offer.item,
+                  systemImage: "shippingbox")
                 .font(.headline)
             Text("Offered by \(personName(offer.offeredBy))")
                 .font(.subheadline)
@@ -147,7 +157,7 @@ private struct GearPerson: Identifiable {
 
 private struct GearOfferForm: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var item = ""
+    @State private var item: TripGearItem?
     @State private var details = ""
     @State private var lender: UUID
     @State private var showSaveError = false
@@ -156,21 +166,31 @@ private struct GearOfferForm: View {
     let existing: TripGearOffer?
     let onSave: (TripGearOffer) -> Bool
 
-    init(people: [GearPerson], defaultLender: UUID, existing: TripGearOffer?, onSave: @escaping (TripGearOffer) -> Bool) {
+    init(people: [GearPerson], defaultLender: UUID, existing: TripGearOffer?, locale: Locale, onSave: @escaping (TripGearOffer) -> Bool) {
         self.people = people
         self.onSave = onSave
         self.existing = existing
-        _item = State(initialValue: existing?.item ?? "")
+        _item = State(initialValue: existing?.resolvedChecklistItem(locale: locale))
         _details = State(initialValue: existing?.details ?? "")
         _lender = State(initialValue: existing?.offeredBy ?? defaultLender)
     }
 
-    private var itemName: String { item.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var itemName: String { item?.title ?? existing?.item ?? "" }
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Gear name", text: $item)
+                Picker("Gear", selection: $item) {
+                    if let existing, item == nil {
+                        Text(verbatim: existing.item).tag(nil as TripGearItem?)
+                    } else if item == nil {
+                        Text("Select gear").tag(nil as TripGearItem?)
+                    }
+                    ForEach(TripGearItem.shareable) { option in
+                        Text(LocalizedStringKey(option.title)).tag(Optional(option))
+                    }
+                }
+                .pickerStyle(.menu)
                 TextField("Size or other details", text: $details, axis: .vertical)
                     .keyboardDoneToolbar()
                 if existing == nil {
@@ -196,6 +216,7 @@ private struct GearOfferForm: View {
                     Button("Save") {
                         var offer = existing ?? TripGearOffer(item: "", details: "", offeredBy: lender)
                         offer.item = itemName
+                        offer.checklistItem = item
                         offer.details = details.trimmingCharacters(in: .whitespacesAndNewlines)
                         if onSave(offer) {
                             dismiss()

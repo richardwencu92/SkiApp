@@ -13,7 +13,7 @@ struct SkiJoinSlider: View {
 
     private let thumbSize: CGFloat = 46
     private let inset: CGFloat = 6
-    private let green = PeakTheme.forestButton
+    private let trackColor = PeakTheme.actionFill
 
     private var direction: CGFloat { layoutDirection == .leftToRight ? 1 : -1 }
     private var canJoin: Bool { isEnabled && !isJoining && !launching }
@@ -22,13 +22,13 @@ struct SkiJoinSlider: View {
         GeometryReader { track in
             let travel = max(1, track.size.width - thumbSize - inset * 2)
             ZStack(alignment: .leading) {
-                Capsule().fill(green)
+                Capsule().fill(trackColor)
                 HStack {
                     if isJoining {
                         ProgressView().tint(.white)
                     } else {
                         Text("Slide to Join")
-                            .font(.headline)
+                            .font(PeakTheme.display(.headline, weight: .bold))
                             .lineLimit(2)
                             .minimumScaleFactor(0.75)
                             .opacity(1 - progress)
@@ -42,7 +42,7 @@ struct SkiJoinSlider: View {
 
                 Image(systemName: "figure.skiing.downhill")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(green)
+                    .foregroundStyle(trackColor)
                     .scaleEffect(x: direction, y: 1)
                     .frame(width: thumbSize, height: thumbSize)
                     .background(.white, in: Circle())

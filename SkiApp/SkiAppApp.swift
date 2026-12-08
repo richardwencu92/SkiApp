@@ -11,7 +11,8 @@ struct SkiAppApp: App {
                 .doneOnSubmit()
                 .environment(\.locale, Locale(identifier: language))
                 .environmentObject(googleAccount)
-                .tint(PeakTheme.pine)
+                .tint(PeakTheme.action)
+                .preferredColorScheme(.light)
         }
     }
 }

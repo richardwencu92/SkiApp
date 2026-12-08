@@ -175,10 +175,58 @@ struct TripRoom: Codable, Identifiable {
     }
 }
 
+enum TripGearItem: Int, Codable, Identifiable {
+    case skis = 0, boots = 1, poles = 2, helmet = 3, goggles = 4
+    case gloves = 5, layers = 7, pass = 9, jacket = 10, snowPants = 11
+
+    static let equipment: [Self] = [.skis, .boots, .poles, .helmet, .goggles]
+    static let clothing: [Self] = [.gloves, .jacket, .snowPants, .layers]
+    static let shareable = equipment + clothing
+
+    var id: Self { self }
+    var mask: Int { 1 << rawValue }
+    var canRent: Bool { self == .skis || self == .boots || self == .poles || self == .helmet }
+
+    var title: String {
+        switch self {
+        case .skis: "Skis or snowboard"
+        case .boots: "Boots"
+        case .poles: "Poles"
+        case .helmet: "Helmet"
+        case .goggles: "Goggles"
+        case .gloves: "Gloves or mittens"
+        case .jacket: "Ski jacket"
+        case .snowPants: "Snow pants"
+        case .layers: "Base layers"
+        case .pass: "Lift Tickets"
+        }
+    }
+
+    func displayName(locale: Locale) -> String {
+        String(localized: LocalizedStringResource(String.LocalizationValue(title), locale: locale))
+    }
+}
+
 struct TripGearOffer: Codable, Identifiable {
     var id = UUID()
     var item: String
     var details: String
     var offeredBy: UUID
     var claimedBy: UUID?
+    var checklistItem: TripGearItem? = nil
+
+    func resolvedChecklistItem(locale: Locale) -> TripGearItem? {
+        if let checklistItem { return checklistItem }
+        let name = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TripGearItem.shareable.first {
+            $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame ||
+                $0.displayName(locale: locale).localizedCaseInsensitiveCompare(name) == .orderedSame
+        }
+    }
+
+    static func borrowedMask(for person: UUID, in offers: [Self], locale: Locale) -> Int {
+        offers.lazy.filter { $0.claimedBy == person }
+            .compactMap { $0.resolvedChecklistItem(locale: locale) }
+            .reduce(0) { $0 | $1.mask }
+    }
 }

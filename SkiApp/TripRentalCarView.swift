@@ -76,7 +76,7 @@ struct TripRentalCarView: View {
                 finalizedCount: trip.finalizedCosts?.participantCount
             )
         }
-        .peakPageBackground()
+        .peakTripList()
         .alert("Couldn’t Save Rental Cars", isPresented: $showAssignmentError) {
             Button("OK", role: .cancel) {}
         }
@@ -112,7 +112,7 @@ struct TripRentalCarView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(rental.driver)
-                    .font(.headline)
+                    .font(PeakTheme.display(.headline))
                 Spacer()
                 Text("\(rental.seats + 1) seats")
                     .foregroundStyle(.secondary)
@@ -126,7 +126,7 @@ struct TripRentalCarView: View {
             Label(rental.vehicleType, systemImage: "car.side.fill")
                 .font(.subheadline)
             if access?.isOrganizer != false, let cost = rental.costCents {
-                Text(TripCost.amount(cost).formatted(.currency(code: "USD").locale(locale)))
+                Text(TripCost.amount(cost).formatted(TripCost.displayFormat(locale: locale)))
                     .font(.subheadline)
             }
 

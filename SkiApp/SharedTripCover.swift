@@ -51,8 +51,8 @@ struct TripCoverField: View {
                     TripCoverPicker(edit: $edit)
                 } label: {
                     Label("Choose Cover Photo", systemImage: "photo.badge.plus")
-                        .font(.headline)
-                        .foregroundStyle(PeakTheme.pine)
+                        .font(PeakTheme.display(.headline))
+                        .foregroundStyle(PeakTheme.action)
                         .padding(.top, 126)
                         .padding(.bottom, 16)
                         .frame(maxWidth: .infinity, minHeight: 176, alignment: .bottom)
@@ -60,7 +60,7 @@ struct TripCoverField: View {
                             AlpineCoverBackdrop()
                                 .accessibilityHidden(true)
                         }
-                        .clipShape(.rect(cornerRadius: 20))
+                        .clipShape(.rect(cornerRadius: PeakTheme.coverCornerRadius))
                 }
                 .buttonStyle(.plain)
             }
