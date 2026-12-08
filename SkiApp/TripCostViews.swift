@@ -165,6 +165,7 @@ struct TripCostField: View {
                     }
                 }
             }
+            .peakInputBox()
             if !TripCost.isValid(cost, locale: locale) {
                 Text("Enter $0 or more, with up to two decimal places.")
                     .font(.footnote)

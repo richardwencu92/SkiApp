@@ -100,6 +100,7 @@ struct TripRentalCarView: View {
                 }
                 return onSave(revised)
             }
+            .presentationDetents([.large])
         }
     }
 
@@ -178,14 +179,16 @@ private struct TripRentalForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section("Vehicle") {
                     if let lockedDriver {
                         LabeledContent("Driver", value: lockedDriver)
                     } else {
                         TextField("Driver", text: $draft.driver)
+                            .peakInputBox()
                     }
                     TextField("Vehicle type", text: $draft.vehicleType)
+                        .peakInputBox()
                     Toggle("AWD", isOn: $draft.hasAWD)
                     TripCountStepper(
                         value: $draft.seats,
@@ -207,7 +210,7 @@ private struct TripRentalForm: View {
                     Button("Remove Rental Car", role: .destructive) { finish(with: nil) }
                 }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(Text(isNew ? "Add Rental Car" : "Edit Rental Car"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -189,7 +189,7 @@ enum TripGearItem: Int, Codable, Identifiable {
 
     var title: String {
         switch self {
-        case .skis: "Skis or snowboard"
+        case .skis: "Ski or Snowboard"
         case .boots: "Boots"
         case .poles: "Poles"
         case .helmet: "Helmet"
@@ -201,6 +201,8 @@ enum TripGearItem: Int, Codable, Identifiable {
         case .pass: "Lift Tickets"
         }
     }
+
+    var lendingTitles: [String] { self == .skis ? ["Skis", "Snowboard"] : [title] }
 
     func displayName(locale: Locale) -> String {
         String(localized: LocalizedStringResource(String.LocalizationValue(title), locale: locale))
@@ -218,10 +220,31 @@ struct TripGearOffer: Codable, Identifiable {
     func resolvedChecklistItem(locale: Locale) -> TripGearItem? {
         if let checklistItem { return checklistItem }
         let name = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        if specificLendingTitle != nil ||
+            "Skis or snowboard".localizedCaseInsensitiveCompare(name) == .orderedSame ||
+            String(localized: "Skis or snowboard", locale: locale).localizedCaseInsensitiveCompare(name) == .orderedSame {
+            return .skis
+        }
         return TripGearItem.shareable.first {
             $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame ||
                 $0.displayName(locale: locale).localizedCaseInsensitiveCompare(name) == .orderedSame
         }
+    }
+
+    var specificLendingTitle: String? {
+        let name = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TripGearItem.skis.lendingTitles.first { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    func lendingTitle(locale: Locale) -> String {
+        specificLendingTitle ?? resolvedChecklistItem(locale: locale)?.title ?? item
+    }
+
+    func lendingDisplayName(locale: Locale) -> String {
+        if let specificLendingTitle {
+            return String(localized: LocalizedStringResource(String.LocalizationValue(specificLendingTitle), locale: locale))
+        }
+        return resolvedChecklistItem(locale: locale)?.displayName(locale: locale) ?? item
     }
 
     static func borrowedMask(for person: UUID, in offers: [Self], locale: Locale) -> Int {

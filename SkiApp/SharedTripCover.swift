@@ -30,6 +30,17 @@ enum SkiCoverArtwork: String, CaseIterable {
 
     var jpeg: Data? { NSDataAsset(name: rawValue)?.data }
     var image: UIImage? { jpeg.flatMap { UIImage(data: $0) } }
+
+    var coverAlignment: Alignment {
+        switch self {
+        case .powderTurn, .snowboardAir: .top
+        default: .center
+        }
+    }
+
+    static func coverAlignment(for data: Data) -> Alignment {
+        allCases.first { $0.coverAlignment == .top && $0.jpeg == data }?.coverAlignment ?? .center
+    }
 }
 
 struct TripCoverField: View {
@@ -53,14 +64,13 @@ struct TripCoverField: View {
                     Label("Choose Cover Photo", systemImage: "photo.badge.plus")
                         .font(PeakTheme.display(.headline))
                         .foregroundStyle(PeakTheme.action)
-                        .padding(.top, 126)
                         .padding(.bottom, 16)
-                        .frame(maxWidth: .infinity, minHeight: 176, alignment: .bottom)
+                        .frame(maxWidth: .infinity, minHeight: TripCoverView.standardHeight, alignment: .bottom)
                         .background {
                             AlpineCoverBackdrop()
                                 .accessibilityHidden(true)
                         }
-                        .clipShape(.rect(cornerRadius: PeakTheme.coverCornerRadius))
+                        .clipped()
                 }
                 .buttonStyle(.plain)
             }
@@ -80,7 +90,8 @@ struct TripCoverField: View {
         case .resortPhoto:
             TripCoverView(resort: trip.resort, isBreckenridge: trip.preview.isBreckenridge)
         case .stock(let artwork):
-            TripCoverView(resort: trip.resort, uploadedImage: artwork.image, usesResortPhoto: false)
+            TripCoverView(resort: trip.resort, uploadedImage: artwork.image, usesResortPhoto: false,
+                          imageAlignment: artwork.coverAlignment)
         case .upload(let data):
             TripCoverView(resort: trip.resort, uploadedImage: UIImage(data: data), usesResortPhoto: false)
         }
@@ -107,7 +118,7 @@ private struct TripCoverPicker: View {
                         Label("Upload a Photo", systemImage: "photo.badge.plus")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PeakPanelButtonStyle())
 
                     Button {
                         choose(.resortPhoto)
@@ -115,7 +126,7 @@ private struct TripCoverPicker: View {
                         Label("Use Resort Photo", systemImage: "mountain.2")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(PeakPanelButtonStyle(isProminent: false))
 
                     if loadingPhoto { ProgressView("Preparing photo…") }
                 }
@@ -164,22 +175,18 @@ private struct TripCoverPicker: View {
             choose(.stock(artwork))
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                GeometryReader { geometry in
-                    Group {
+                PeakTheme.highlight
+                    .aspectRatio(3.0 / 2.0, contentMode: .fit)
+                    .overlay {
                         if let image = artwork.image {
-                            Image(uiImage: image).resizable().scaledToFill()
-                                .frame(width: geometry.size.width, height: geometry.size.height)
+                            Image(uiImage: image).resizable().scaledToFit()
                         } else {
                             Image(systemName: "mountain.2")
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .foregroundStyle(PeakTheme.accent)
                         }
                     }
-                    .background(PeakTheme.highlight)
-                    .clipShape(.rect(cornerRadius: 10))
-                }
-                .frame(height: 96)
-                .accessibilityHidden(true)
+                    .accessibilityHidden(true)
                 HStack {
                     Text(artwork.title)
                         .font(.caption.weight(.medium))
@@ -222,7 +229,7 @@ private struct TripCoverPicker: View {
 struct SharedTripCoverView: View {
     let trip: SharedTrip
     let store: SharedTripStore
-    var height: CGFloat = 176
+    var height: CGFloat = TripCoverView.standardHeight
     var fillsCard = false
 
     @State private var loadedCover: LoadedCover?
@@ -230,6 +237,7 @@ struct SharedTripCoverView: View {
     private struct LoadedCover {
         let reference: String
         let image: UIImage
+        let alignment: Alignment
     }
 
     private var uploadReference: String? {
@@ -238,20 +246,22 @@ struct SharedTripCoverView: View {
     }
 
     var body: some View {
+        let cover = loadedCover?.reference == uploadReference ? loadedCover : nil
         TripCoverView(
             resort: trip.resort,
             height: height,
             isBreckenridge: trip.preview.isBreckenridge,
             stockResort: uploadReference == nil ? trip.cover : nil,
-            uploadedImage: loadedCover?.reference == uploadReference ? loadedCover?.image : nil,
+            uploadedImage: cover?.image,
             usesResortPhoto: uploadReference == nil,
-            fillsCard: fillsCard
+            fillsCard: fillsCard,
+            imageAlignment: cover?.alignment ?? .center
         )
         .task(id: uploadReference) {
             guard let reference = uploadReference, loadedCover?.reference != reference,
                   let data = try? await store.loadCover(tripID: trip.id, reference: reference),
                   let image = UIImage(data: data), !Task.isCancelled else { return }
-            loadedCover = LoadedCover(reference: reference, image: image)
+            loadedCover = LoadedCover(reference: reference, image: image, alignment: SkiCoverArtwork.coverAlignment(for: data))
         }
     }
 }

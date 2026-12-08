@@ -29,6 +29,7 @@ struct TripTravelView: View {
             ) { flights in
                 onSave(editor.id, flights)
             }
+            .presentationDetents([.large])
         }
     }
 
@@ -67,7 +68,7 @@ struct TripTravelView: View {
             }
             .foregroundStyle(color)
             .frame(width: 36, height: 36)
-            .background(color.opacity(0.12), in: .rect(cornerRadius: 9))
+            .background(color.opacity(0.12), in: Rectangle())
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -151,14 +152,14 @@ private struct TripFlightForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 flightFields("Arrival", flight: $draft.arrival, timeAirport: draft.arrival.destination)
                 flightFields("Departure", flight: $draft.departure, timeAirport: draft.departure.origin)
                 if let onDelete {
                     Button("Delete Flights", role: .destructive) { finish(onDelete()) }
                 }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle("Flights for \(name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -243,30 +244,28 @@ private struct FlightAirlineField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LabeledContent("Airline") {
-                Menu {
-                    ForEach(Self.airlines, id: \.self) { option in
-                        Button(option) {
-                            airline = option
-                            enteringOther = false
-                        }
-                    }
-                    Button("Other Airline") {
-                        if !isCustom { airline = "" }
-                        enteringOther = true
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        if airline.isEmpty { Text("Select Airline") } else { Text(airline) }
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .accessibilityHidden(true)
+            Menu {
+                ForEach(Self.airlines, id: \.self) { option in
+                    Button(option) {
+                        airline = option
+                        enteringOther = false
                     }
                 }
-                .buttonStyle(.borderless)
+                Button("Other Airline") {
+                    if !isCustom { airline = "" }
+                    enteringOther = true
+                }
+            } label: {
+                LabeledContent("Airline") {
+                    if airline.isEmpty { Text("Select Airline") } else { Text(airline) }
+                }
+                .peakSelectionBox()
             }
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             if enteringOther || isCustom {
                 TextField("Airline name", text: $airline)
+                    .peakInputBox()
                     .textInputAutocapitalization(.words)
             }
         }
@@ -291,6 +290,7 @@ private struct FlightAirportField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(title, text: $airport)
+                .peakInputBox()
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .focused($focused)
@@ -347,15 +347,16 @@ private struct FlightTimeField: View {
     @State private var showingPicker = false
 
     var body: some View {
-        LabeledContent(FlightClock.localTimeLabel(for: airport)) {
-            Button {
-                selectedTime = FlightClock.parse(time, locale: locale) ?? FlightClock.defaultTime
-                showingPicker = true
-            } label: {
+        Button {
+            selectedTime = FlightClock.parse(time, locale: locale) ?? FlightClock.defaultTime
+            showingPicker = true
+        } label: {
+            LabeledContent(FlightClock.localTimeLabel(for: airport)) {
                 Text(time.isEmpty ? String(localized: "Select Time", locale: locale) : FlightClock.label(time, locale: locale))
             }
-            .buttonStyle(.borderless)
+            .peakSelectionBox()
         }
+        .buttonStyle(.plain)
         .sheet(isPresented: $showingPicker) {
             NavigationStack {
                 DatePicker("Local time", selection: $selectedTime, displayedComponents: .hourAndMinute)

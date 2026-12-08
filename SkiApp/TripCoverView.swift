@@ -1,13 +1,16 @@
 import SwiftUI
 
 struct TripCoverView: View {
+    static let standardHeight: CGFloat = 220
+
     var resort: String
-    var height: CGFloat = 176
+    var height: CGFloat = Self.standardHeight
     var isBreckenridge = false
     var stockResort: String?
     var uploadedImage: UIImage?
     var usesResortPhoto = true
     var fillsCard = false
+    var imageAlignment: Alignment = .center
 
     private struct ResortPhoto: Decodable {
         let imageURL: URL
@@ -60,7 +63,7 @@ struct TripCoverView: View {
                     attribution()
                         .foregroundStyle(.white)
                         .padding(6)
-                        .background(.black.opacity(0.75), in: .rect(cornerRadius: 6))
+                        .background(.black.opacity(0.75), in: Rectangle())
                         .padding(8)
                 }
         } else {
@@ -76,11 +79,11 @@ struct TripCoverView: View {
             image
                 .resizable()
                 .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: imageAlignment)
                 .accessibilityLabel(label)
         }
         .frame(height: height)
-        .clipShape(.rect(cornerRadius: fillsCard ? 0 : PeakTheme.coverCornerRadius))
+        .clipped()
     }
 
     private func credits(author: String, source: URL, license: String, licenseURL: URL) -> some View {
@@ -96,7 +99,7 @@ struct TripCoverView: View {
     private var placeholder: some View {
         AlpineCoverBackdrop()
             .frame(height: height)
-            .clipShape(.rect(cornerRadius: fillsCard ? 0 : PeakTheme.coverCornerRadius))
+            .clipped()
             .accessibilityHidden(true)
     }
 }

@@ -17,7 +17,9 @@ struct ResortField: View {
             } label: {
                 Text("Ski resort")
             }
+            .peakSelectionBox()
         }
+        .navigationLinkIndicatorVisibility(.hidden)
     }
 }
 
@@ -47,7 +49,7 @@ private struct ResortPicker: View {
                 }
             }
         }
-        .peakPageBackground()
+        .peakTripList()
         .navigationTitle("Choose a resort")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Search resorts")
@@ -90,7 +92,7 @@ private struct ResortPicker: View {
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
-                                    .background(.thinMaterial, in: Capsule())
+                                    .background(.thinMaterial, in: Rectangle())
                             }
                             if resort.name == selection {
                                 Image(systemName: "checkmark")

@@ -109,9 +109,7 @@ struct TripGearView: View {
         let otherBorrowed = (trip.gearOffers ?? []).filter {
             $0.claimedBy == trip.id && $0.resolvedChecklistItem(locale: locale) == nil
         }
-        List {
-            AvailableGearSection(trip: trip, onSave: onSaveOffers)
-
+        TripGearList(trip: trip, onSave: onSaveOffers) {
             Section("Gear") {
                 ForEach(TripGearItem.equipment) { item in
                     checklistRow(item, borrowed: borrowed)
@@ -193,7 +191,6 @@ struct TripGearView: View {
                 }
             }
         }
-        .peakTripList()
         .alert("Day Pass per Day", isPresented: $editingDayTicket) {
             TextField("Price (USD)", text: $dayTicketInput)
                 .keyboardType(.decimalPad)

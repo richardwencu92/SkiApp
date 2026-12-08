@@ -89,6 +89,7 @@ struct ProfileAvatar: View {
     let photoData: Data
     var size: CGFloat = 64
     var name: String? = nil
+    var isSquare = false
 
     private var initials: String {
         (name ?? "").split(whereSeparator: \.isWhitespace)
@@ -110,14 +111,14 @@ struct ProfileAvatar: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(PeakTheme.highlight)
             } else {
-                Image(systemName: "person.crop.circle.fill")
+                Image(systemName: isSquare ? "person.crop.square.fill" : "person.crop.circle.fill")
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(PeakTheme.accent)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
+        .clipShape(.rect(cornerRadius: isSquare ? 0 : size / 2))
         .accessibilityLabel(name.map { Text(verbatim: $0) } ?? Text("Profile Photo"))
     }
 }
@@ -129,6 +130,7 @@ struct ProfileSettingsView: View {
     @State private var savingName = false
     @State private var showNameError = false
     @AppStorage("profilePhoto") private var profilePhoto = Data()
+    @AppStorage("profilePhotoOwner") private var profilePhotoOwner = ""
     @AppStorage("profileSkiingLevel") private var skiingLevel: String?
     @AppStorage("profileSnowboardingLevel") private var snowboardingLevel: String?
     @State private var selectedPhoto: PhotosPickerItem?
@@ -139,7 +141,7 @@ struct ProfileSettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 if !dismissedProfileTip {
                     FirstRunTip(.profile)
                         .listRowInsets(EdgeInsets())
@@ -147,7 +149,7 @@ struct ProfileSettingsView: View {
                 }
                 Section("Profile") {
                     HStack(spacing: 16) {
-                        ProfileAvatar(photoData: profilePhoto)
+                        ProfileAvatar(photoData: profilePhoto, isSquare: true)
                         VStack(alignment: .leading, spacing: 8) {
                             PhotosPicker(selection: $selectedPhoto, matching: .images) {
                                 Text(profilePhoto.isEmpty ? "Add Profile Photo" : "Change Profile Photo")
@@ -157,6 +159,7 @@ struct ProfileSettingsView: View {
                             if !profilePhoto.isEmpty {
                                 Button("Remove Photo", role: .destructive) {
                                     selectedPhoto = nil
+                                    profilePhotoOwner = googleAccount.user?.uid ?? ""
                                     profilePhoto = Data()
                                 }
                                 .buttonStyle(.borderless)
@@ -165,11 +168,14 @@ struct ProfileSettingsView: View {
                     }
 
                     TextField("Display Name", text: $nameDraft)
+                        .peakInputBox()
                         .textContentType(.name)
 
                     SportLevelPicker(title: "Skiing Level", selection: $skiingLevel)
                     SportLevelPicker(title: "Snowboarding Level", selection: $snowboardingLevel)
                 }
+                .peakPanelRow()
+                .listSectionSeparator(.hidden)
 
                 Section("Google Account") {
                     if let user = googleAccount.user {
@@ -195,6 +201,8 @@ struct ProfileSettingsView: View {
                         }
                     }
                 }
+                .peakPanelRow()
+                .listSectionSeparator(.hidden)
 
                 Section("Language") {
                     Picker("App Language", selection: $language) {
@@ -206,8 +214,10 @@ struct ProfileSettingsView: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .peakPanelRow()
+                .listSectionSeparator(.hidden)
             }
-            .peakPageBackground()
+            .peakTripList()
             .alert("Couldn’t Complete Google Sign-In", isPresented: $googleAccount.showError) {
                 Button("OK", role: .cancel) {}
             }
@@ -261,6 +271,7 @@ struct ProfileSettingsView: View {
     }
 
     private func loadPhoto(_ selection: PhotosPickerItem) async {
+        let owner = googleAccount.user?.uid
         do {
             guard let data = try await selection.loadTransferable(type: Data.self),
                   let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -273,7 +284,8 @@ struct ProfileSettingsView: View {
                 if !Task.isCancelled { showPhotoError = true }
                 return
             }
-            guard !Task.isCancelled, selectedPhoto == selection else { return }
+            guard !Task.isCancelled, selectedPhoto == selection, googleAccount.user?.uid == owner else { return }
+            profilePhotoOwner = owner ?? ""
             profilePhoto = jpeg
         } catch {
             if !Task.isCancelled { showPhotoError = true }
@@ -314,25 +326,20 @@ struct SportLevelPicker: View {
             showingOptions = true
         } label: {
             LabeledContent(title) {
-                HStack(spacing: 8) {
-                    if let level {
-                        SkiLevelSymbol(level: level, size: 22)
-                    } else {
-                        Text(emptyState)
-                    }
-                    Image(systemName: "chevron.forward")
-                        .font(.footnote.weight(.semibold))
-                        .accessibilityHidden(true)
+                if let level {
+                    SkiLevelSymbol(level: level, size: 22)
+                } else {
+                    Text(emptyState)
                 }
             }
-            .contentShape(Rectangle())
+            .peakSelectionBox()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
         .accessibilityValue(level.map { Text(LocalizedStringKey($0.title)) } ?? Text(emptyState))
         .sheet(isPresented: $showingOptions) {
             NavigationStack {
-                Form {
+                List {
                     Section {
                         HStack(spacing: 8) {
                             ForEach(SkiLevel.allCases, id: \.self) { choice in
@@ -343,7 +350,7 @@ struct SportLevelPicker: View {
                                         .frame(maxWidth: .infinity, minHeight: 48)
                                         .background(
                                             choice == level ? PeakTheme.accent.opacity(0.16) : Color.clear,
-                                            in: .rect(cornerRadius: 10)
+                                            in: Rectangle()
                                         )
                                         .contentShape(Rectangle())
                                 }
@@ -353,12 +360,14 @@ struct SportLevelPicker: View {
                             }
                         }
                     }
+                    .listRowBackground(Color.clear)
                     Section {
                         Button("Not set") { choose("") }
                         Button("Not applicable") { choose("notApplicable") }
                     }
+                    .listRowBackground(Color.clear)
                 }
-                .peakPageBackground()
+                .peakTripList()
                 .navigationTitle(Text(title))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

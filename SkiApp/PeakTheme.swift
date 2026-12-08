@@ -2,14 +2,14 @@ import SwiftUI
 import UIKit
 
 enum PeakTheme {
-    static let coverCornerRadius: CGFloat = 5
     static let action = adaptive(light: 0x773C52, dark: 0xF5B9A3)
     static let actionFill = color(0x803C55)
     static let tintedSurface = adaptive(light: 0xF7D7C5, dark: 0x493043)
     static let profileSurface = adaptive(light: 0xFFF4EC, dark: 0x583C50)
+    static let inputSurface = adaptive(light: 0xFFF6ED, dark: 0x3C2D3C)
+    static let inputBorder = adaptive(light: 0xA87A79, dark: 0xA7879C)
     static let accent = adaptive(light: 0x635087, dark: 0xCEBAEF)
-    static let pageTop = adaptive(light: 0xFFF3E6, dark: 0x302534)
-    static let pageBottom = adaptive(light: 0xFFFBF4, dark: 0x241D2A)
+    static let pageSurface = adaptive(light: 0xFFFBF4, dark: 0x241D2A)
     static let highlight = adaptive(light: 0xF2E9FA, dark: 0x3F314D)
     static let tripSurface = adaptive(light: 0xFFFBF4, dark: 0x302534)
     static let coverSky = adaptive(light: 0xF9C9AB, dark: 0x654151)
@@ -41,50 +41,84 @@ enum PeakTheme {
     }
 }
 
+struct PeakPanelButtonStyle: ButtonStyle {
+    var isProminent = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .foregroundStyle(isProminent ? Color.white : PeakTheme.action)
+            .background(isProminent ? PeakTheme.actionFill : PeakTheme.inputSurface)
+            .overlay {
+                Rectangle()
+                    .strokeBorder(isProminent ? .clear : PeakTheme.inputBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.5)
+    }
+}
+
 extension View {
+    func peakInputBox() -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(PeakTheme.inputSurface, in: Rectangle())
+            .overlay {
+                Rectangle()
+                    .strokeBorder(PeakTheme.inputBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+    }
+
+    func peakSelectionBox() -> some View {
+        HStack(spacing: 10) {
+            self.frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(PeakTheme.action)
+                .accessibilityHidden(true)
+        }
+        .peakInputBox()
+    }
+
     func peakTripList() -> some View {
         listStyle(.plain)
             .contentMargins(.horizontal, 16, for: .scrollContent)
             .peakPageBackground()
     }
 
+    func peakPanelRow(fill: Color = .clear, topRule: Bool = false) -> some View {
+        listRowSeparator(.hidden)
+            .listRowBackground(
+                fill
+                    .overlay(alignment: .top) {
+                        if topRule { peakPanelRule }
+                    }
+                    .overlay(alignment: .bottom) { peakPanelRule }
+                    .allowsHitTesting(false)
+            )
+    }
+
+    private var peakPanelRule: some View {
+        Rectangle()
+            .fill(PeakTheme.inputBorder.opacity(0.36))
+            .frame(height: 1)
+            .accessibilityHidden(true)
+    }
+
     func peakPageBackground() -> some View {
         scrollContentBackground(.hidden)
             .background {
-                LinearGradient(
-                    colors: [PeakTheme.pageTop, PeakTheme.pageBottom],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .overlay { GroomedSnowTexture() }
-                .ignoresSafeArea()
+                PeakTheme.pageSurface.ignoresSafeArea()
             }
-    }
-}
-
-private struct GroomedSnowTexture: View {
-    var body: some View {
-        Canvas { context, size in
-            var tracks = Path()
-            for index in 0..<13 {
-                let offset = CGFloat(index) * 9
-                tracks.move(to: CGPoint(x: size.width * 0.64 + offset, y: -20))
-                tracks.addQuadCurve(
-                    to: CGPoint(x: -size.width * 0.22 + offset, y: size.height + 20),
-                    control: CGPoint(x: size.width * 1.05 + offset, y: size.height * 0.49)
-                )
-            }
-            context.stroke(tracks, with: .linearGradient(
-                Gradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: PeakTheme.action.opacity(0.085), location: 0.45),
-                    .init(color: .clear, location: 1)
-                ]),
-                startPoint: .zero,
-                endPoint: CGPoint(x: 0, y: size.height)
-            ), lineWidth: 1)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

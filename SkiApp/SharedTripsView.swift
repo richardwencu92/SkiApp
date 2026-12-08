@@ -21,7 +21,9 @@ struct TripActionsView: View {
         NavigationStack {
             List {
                 Button("Join Trip", systemImage: "ticket") { action = .join }
+                    .peakPanelRow(topRule: true)
                 Button("Create Trip", systemImage: "plus") { action = .create }
+                    .peakPanelRow()
             }
             .sheet(item: $action, onDismiss: {
                 if completed { dismiss() }
@@ -40,7 +42,7 @@ struct TripActionsView: View {
                     signInPrompt(for: action)
                 }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle("Join or Create a Trip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -61,7 +63,7 @@ struct TripActionsView: View {
                 Button("Sign in with Google") {
                     Task { await account.signIn() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PeakPanelButtonStyle())
                 .disabled(!account.isConfigured || account.isSigningIn)
             }
             .peakPageBackground()
@@ -149,6 +151,7 @@ struct SharedTripDetail: View {
     @State private var finalizationError = false
     @State private var planningError = false
     @AppStorage("profilePhoto") private var profilePhoto = Data()
+    @AppStorage("profilePhotoOwner") private var profilePhotoOwner = ""
     @AppStorage("profileSkiingLevel") private var skiingLevel: String?
     @AppStorage("profileSnowboardingLevel") private var snowboardingLevel: String?
 
@@ -222,7 +225,7 @@ struct SharedTripDetail: View {
                     .ignoresSafeArea()
             } else {
                 NavigationStack {
-                    Form {
+                    List {
                         Text("Text messaging is unavailable on this device. You can still copy or share the invite code.")
                             .foregroundStyle(.secondary)
                         Text(invite.code)
@@ -235,7 +238,7 @@ struct SharedTripDetail: View {
                             Label("Share Invite Code", systemImage: "square.and.arrow.up")
                         }
                     }
-                    .peakPageBackground()
+                    .peakTripList()
                     .navigationTitle("Invite by Text")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
@@ -350,12 +353,7 @@ struct SharedTripDetail: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(going) { member in
-                        let isCurrentUser = member.id == store.userID
-                        ProfileAvatar(
-                            photoData: isCurrentUser ? profilePhoto : Data(),
-                            size: 32,
-                            name: isCurrentUser ? store.displayName : member.name
-                        )
+                        memberAvatar(member)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -368,6 +366,16 @@ struct SharedTripDetail: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
         }
+    }
+
+    private func memberAvatar(_ member: SharedTripMember) -> some View {
+        let isCurrentUser = member.id == store.userID
+        let canUseLocalPhoto = isCurrentUser && (profilePhotoOwner.isEmpty || profilePhotoOwner == store.userID)
+        return ProfileAvatar(
+            photoData: canUseLocalPhoto && !profilePhoto.isEmpty ? profilePhoto : (member.photoThumbnail ?? Data()),
+            size: 32,
+            name: isCurrentUser ? store.displayName : member.name
+        )
     }
 
     private var eventPage: some View {
@@ -439,16 +447,22 @@ struct SharedTripDetail: View {
                             Text(LocalizedStringKey(member.id == trip.organizerID ? "Host" : member.status.title))
                         }
                     } label: {
-                        ParticipantSportBadge(
-                            name: member.id == store.userID ? store.displayName : member.name,
-                            skiing: SkiLevel(rawValue: member.skiingLevel ?? ""),
-                            snowboarding: SkiLevel(rawValue: member.snowboardingLevel ?? ""),
-                            legacyLevel: nil,
-                            allowsEditing: member.id == store.userID
-                        ) { ProfileSettingsView() }
+                        HStack(spacing: 8) {
+                            memberAvatar(member)
+                                .accessibilityHidden(true)
+                            ParticipantSportBadge(
+                                name: member.id == store.userID ? store.displayName : member.name,
+                                skiing: SkiLevel(rawValue: member.skiingLevel ?? ""),
+                                snowboarding: SkiLevel(rawValue: member.snowboardingLevel ?? ""),
+                                legacyLevel: nil,
+                                allowsEditing: member.id == store.userID
+                            ) { ProfileSettingsView() }
+                        }
                     }
                 }
+            }
 
+            Section {
                 if isOrganizer {
                     Button("Invite by Email", systemImage: "envelope") { isInviting = true }
                         .disabled(creatingTextInvite)
@@ -457,13 +471,16 @@ struct SharedTripDetail: View {
                     }
                     .disabled(creatingTextInvite)
                 }
-            }
 
-            Section {
                 Button(removalTitle, systemImage: isOrganizer ? "trash" : "rectangle.portrait.and.arrow.right", role: .destructive) {
                     confirmingRemoval = true
                 }
                 .disabled(removingTrip || creatingTextInvite || savingPlanning)
+            } header: {
+                Text("Trip Actions")
+                    .font(PeakTheme.display(.subheadline))
+                    .foregroundStyle(PeakTheme.action)
+                    .padding(.top, 12)
             }
 
             if let error {
@@ -608,7 +625,7 @@ private struct SharedTripForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 if isNew && !dismissedCreateTip {
                     FirstRunTip(.createTrip)
                         .listRowInsets(EdgeInsets())
@@ -617,6 +634,7 @@ private struct SharedTripForm: View {
                 TripCoverField(trip: draft, store: store, isNew: isNew, edit: $coverEdit)
 
                 TextField("Trip name", text: $draft.name)
+                    .peakInputBox()
                 ResortField(resort: $draft.resort)
                 Section {
                     TripCountStepper(value: capacity, minimum: 0, maximum: TripCountLimit.capacity) {
@@ -638,10 +656,11 @@ private struct SharedTripForm: View {
                 }
                 TripDateRangeField(start: $draft.startDate, end: $draft.endDate)
                 TextField("Notes", text: $draft.notes, axis: .vertical)
+                    .peakInputBox()
                     .keyboardDoneToolbar()
                 if let error { Text(error).foregroundStyle(.secondary) }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(isNew ? Text("Create Trip") : Text("Edit Trip"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -717,7 +736,7 @@ private struct TripCodeForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 if let trip, let createdCode {
                     Text(createdCode)
                         .font(.system(.callout, design: .monospaced))
@@ -743,10 +762,12 @@ private struct TripCodeForm: View {
                 } else {
                     if trip == nil {
                         TextField("Invite Code", text: $input)
+                            .peakInputBox()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     } else {
                         TextField("Google account email", text: $input)
+                            .peakInputBox()
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
@@ -769,7 +790,7 @@ private struct TripCodeForm: View {
                 }
                 if let error { Text(error).foregroundStyle(.secondary) }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(trip == nil
                 ? Text(initialCode.isEmpty ? "Join With a Code" : "Join Trip")
                 : Text("Invite by Email"))
@@ -908,13 +929,14 @@ struct TripInviteJoinView: View {
             TripCodeForm(store: store, initialCode: invite.code, onJoined: onJoined)
         } else {
             NavigationStack {
-                Form {
+                List {
                     Text("Sign in with Google to accept this trip invite.")
                     Button("Sign in with Google") {
                         Task { await account.signIn() }
                     }
                     .disabled(!account.isConfigured || account.isSigningIn)
                 }
+                .peakTripList()
                 .navigationTitle("Join Trip")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

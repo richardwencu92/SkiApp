@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var pendingCreatedTrip: SharedTrip?
     @State private var createdTripPreview: SharedTrip?
     @AppStorage(FirstRunTip.Topic.welcome.storageKey) private var dismissedWelcome = false
+    @AppStorage("profilePhoto") private var profilePhoto = Data()
+    @AppStorage("profilePhotoOwner") private var profilePhotoOwner = ""
 
     private var trips: [SkiTrip] {
         let decoded = (try? JSONDecoder().decode([SkiTrip].self, from: savedTrips)) ?? []
@@ -40,8 +42,9 @@ struct ContentView: View {
                 }
                 Section {
                     HomeProfileSummary()
-                        .listRowBackground(PeakTheme.profileSurface)
+                        .peakPanelRow(fill: PeakTheme.profileSurface, topRule: true)
                 }
+                .listSectionSeparator(.hidden)
 
                 Text("Upcoming Trips")
                     .font(PeakTheme.display(.headline))
@@ -76,14 +79,14 @@ struct ContentView: View {
                     Section {
                         if expanded {
                             VStack(spacing: 0) {
-                                homeTripCover(trip, height: 150)
+                                homeTripCover(trip, height: 190)
                                     .buttonStyle(.borderless)
                                 upcomingTripContent(trip, expanded: true, sharedMemberCount: sharedCounts[trip.id])
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 12)
                             }
                             .background(PeakTheme.tripSurface)
-                            .clipShape(.rect(cornerRadius: PeakTheme.coverCornerRadius))
+                            .clipped()
                             .listRowInsets(EdgeInsets())
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -97,7 +100,9 @@ struct ContentView: View {
                 Section {
                     DisclosureGroup(isExpanded: $showingPastTrips) {
                         if past.isEmpty {
-                            Text("No past trips yet.").foregroundStyle(.secondary)
+                            Text("No past trips yet.")
+                                .foregroundStyle(.secondary)
+                                .peakPanelRow()
                         }
                         ForEach(past) { trip in
                             VStack(alignment: .leading, spacing: 6) {
@@ -106,11 +111,19 @@ struct ContentView: View {
                                 }
                                 tripRole(for: trip.id)
                             }
+                            .foregroundStyle(.secondary)
+                            .saturation(0)
+                            .peakPanelRow()
                         }
                     } label: {
-                        Text("Past Trips").font(PeakTheme.display(.headline))
+                        Text("Past Trips")
+                            .font(PeakTheme.display(.subheadline))
+                            .foregroundStyle(.secondary)
                     }
+                    .tint(.secondary)
+                    .peakPanelRow(topRule: true)
                 }
+                .listSectionSeparator(.hidden)
             }
             .listSectionSpacing(10)
             .peakTripList()
@@ -188,9 +201,11 @@ struct ContentView: View {
                 chooseLaunchTrip(from: trips)
             }
         }
-        .task(id: memberNameSync) {
-            guard let sync = memberNameSync, let store = account.sharedTripStore else { return }
-            await store.syncMemberName(tripIDs: sync.tripIDs)
+        .task(id: memberProfileSync) {
+            guard let sync = memberProfileSync, let store = account.sharedTripStore,
+                  sync.userID == store.userID else { return }
+            if !sync.photo.isEmpty, profilePhotoOwner.isEmpty { profilePhotoOwner = store.userID }
+            await store.syncMemberProfile(tripIDs: sync.tripIDs, photo: sync.photo, canRemovePhoto: sync.canRemovePhoto)
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             today = Calendar.current.startOfDay(for: .now)
@@ -242,16 +257,21 @@ struct ContentView: View {
         inviteLink = pendingInviteLink
     }
 
-    private struct MemberNameSync: Equatable {
+    private struct MemberProfileSync: Equatable {
         let userID: String
         let displayName: String
         let tripIDs: [String]
+        let photo: Data
+        let canRemovePhoto: Bool
     }
 
-    private var memberNameSync: MemberNameSync? {
+    private var memberProfileSync: MemberProfileSync? {
         guard account.isDisplayNameReady, let store = account.sharedTripStore else { return nil }
         let ids = sharedFeed.trips.filter { $0.memberIDs.contains(store.userID) }.map(\.id).sorted()
-        return MemberNameSync(userID: store.userID, displayName: store.displayName, tripIDs: ids)
+        let ownsPhoto = profilePhotoOwner == store.userID
+        return MemberProfileSync(userID: store.userID, displayName: store.displayName, tripIDs: ids,
+                                 photo: ownsPhoto || profilePhotoOwner.isEmpty ? profilePhoto : Data(),
+                                 canRemovePhoto: ownsPhoto && profilePhoto.isEmpty)
     }
 
     private func openCreatedTrip() {
@@ -414,9 +434,10 @@ struct TripFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section("Trip Details") {
                     TextField("Trip name", text: $draft.name)
+                        .peakInputBox()
                     ResortField(resort: $draft.resort)
                     TripCountStepper(value: Binding(
                         get: { draft.capacity ?? 0 },
@@ -437,10 +458,11 @@ struct TripFormView: View {
 
                 Section("Notes") {
                     TextField("Meeting spot, lodging, or other details", text: $draft.notes, axis: .vertical)
+                        .peakInputBox()
                         .keyboardDoneToolbar()
                 }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(Text(isEditing ? "Edit Trip" : "New Ski Trip"))
             .navigationBarTitleDisplayMode(.inline)
             .alert("Couldn’t Save Trip", isPresented: $showSaveError) {

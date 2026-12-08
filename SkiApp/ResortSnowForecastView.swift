@@ -138,7 +138,7 @@ struct ResortSnowForecastView: View {
         .padding(.horizontal, 4)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, minHeight: 84, alignment: .top)
-        .background((isUnavailable ? Color.gray : PeakTheme.accent).opacity(0.09), in: .rect(cornerRadius: 11))
+        .background((isUnavailable ? Color.gray : PeakTheme.accent).opacity(0.09), in: Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHidden(date == nil)
     }

@@ -232,12 +232,14 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
             validRSVP(request.resource.data.status)) ||
           (request.auth.uid == uid &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skiingLevel', 'snowboardingLevel', 'name']) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skiingLevel', 'snowboardingLevel', 'name', 'photoThumbnail']) &&
             (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) ||
               (request.resource.data.name is string && request.resource.data.name.size() > 0 &&
                 request.resource.data.name.size() <= 120)) &&
             validSportLevel(request.resource.data, 'skiingLevel') &&
-            validSportLevel(request.resource.data, 'snowboardingLevel'))
+            validSportLevel(request.resource.data, 'snowboardingLevel') &&
+            (!('photoThumbnail' in request.resource.data) ||
+              (request.resource.data.photoThumbnail is bytes && request.resource.data.photoThumbnail.size() <= 16384)))
         );
       }
     }

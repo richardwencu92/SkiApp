@@ -1,8 +1,9 @@
 import SwiftUI
 
-struct AvailableGearSection: View {
+struct TripGearList<Checklist: View>: View {
     let trip: SkiTrip
     let onSave: ([TripGearOffer]) -> Bool
+    @ViewBuilder let checklist: () -> Checklist
 
     @Environment(\.sharedPlanningAccess) private var access
     @Environment(\.locale) private var locale
@@ -19,6 +20,30 @@ struct AvailableGearSection: View {
     }
 
     var body: some View {
+        List {
+            availableGearSection
+            checklist()
+        }
+        .peakTripList()
+        .sheet(item: $editor) { editor in
+            GearOfferForm(people: people.filter { canManage($0.id) }, defaultLender: trip.id, existing: editor.offer, locale: locale) { offer in
+                guard let existing = editor.offer else { return onSave(offers + [offer]) }
+                guard let index = offers.firstIndex(where: { $0.id == existing.id }),
+                      canManage(offers[index].offeredBy) else { return false }
+                var revised = offers
+                var updated = offer
+                updated.claimedBy = revised[index].claimedBy
+                revised[index] = updated
+                return onSave(revised)
+            }
+            .presentationDetents([.large])
+        }
+        .alert("Couldn’t Update Gear Reservation", isPresented: $showSaveError) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private var availableGearSection: some View {
         Section {
             if !dismissedGearShareTip {
                 FirstRunTip(.gearShare)
@@ -46,29 +71,13 @@ struct AvailableGearSection: View {
                 Text("Offers and claims are saved on this device.")
             }
         }
-        .sheet(item: $editor) { editor in
-            GearOfferForm(people: people.filter { canManage($0.id) }, defaultLender: trip.id, existing: editor.offer, locale: locale) { offer in
-                guard let existing = editor.offer else { return onSave(offers + [offer]) }
-                guard let index = offers.firstIndex(where: { $0.id == existing.id }),
-                      canManage(offers[index].offeredBy) else { return false }
-                var revised = offers
-                var updated = offer
-                updated.claimedBy = revised[index].claimedBy
-                revised[index] = updated
-                return onSave(revised)
-            }
-        }
-        .alert("Couldn’t Update Gear Reservation", isPresented: $showSaveError) {
-            Button("OK", role: .cancel) {}
-        }
     }
 
     private func offerRow(_ offer: TripGearOffer) -> some View {
         let otherClaimants = people.filter { $0.id != trip.id && $0.id != offer.offeredBy && canManage($0.id) }
 
         return VStack(alignment: .leading, spacing: 6) {
-            Label(offer.resolvedChecklistItem(locale: locale)?.displayName(locale: locale) ?? offer.item,
-                  systemImage: "shippingbox")
+            Label(offer.lendingDisplayName(locale: locale), systemImage: "shippingbox")
                 .font(.headline)
             Text("Offered by \(personName(offer.offeredBy))")
                 .font(.subheadline)
@@ -157,7 +166,7 @@ private struct GearPerson: Identifiable {
 
 private struct GearOfferForm: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var item: TripGearItem?
+    @State private var item: String?
     @State private var details = ""
     @State private var lender: UUID
     @State private var showSaveError = false
@@ -165,33 +174,36 @@ private struct GearOfferForm: View {
     let people: [GearPerson]
     let existing: TripGearOffer?
     let onSave: (TripGearOffer) -> Bool
+    private let existingTitle: String?
+    private static let choices = TripGearItem.shareable.flatMap(\.lendingTitles)
 
     init(people: [GearPerson], defaultLender: UUID, existing: TripGearOffer?, locale: Locale, onSave: @escaping (TripGearOffer) -> Bool) {
         self.people = people
         self.onSave = onSave
         self.existing = existing
-        _item = State(initialValue: existing?.resolvedChecklistItem(locale: locale))
+        let title = existing?.lendingTitle(locale: locale)
+        existingTitle = title
+        _item = State(initialValue: title)
         _details = State(initialValue: existing?.details ?? "")
         _lender = State(initialValue: existing?.offeredBy ?? defaultLender)
     }
 
-    private var itemName: String { item?.title ?? existing?.item ?? "" }
-
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Picker("Gear", selection: $item) {
-                    if let existing, item == nil {
-                        Text(verbatim: existing.item).tag(nil as TripGearItem?)
-                    } else if item == nil {
-                        Text("Select gear").tag(nil as TripGearItem?)
+                    if let existingTitle, !Self.choices.contains(existingTitle) {
+                        Text(LocalizedStringKey(existingTitle)).tag(Optional(existingTitle))
+                    } else if existing == nil {
+                        Text("Select gear").tag(nil as String?)
                     }
-                    ForEach(TripGearItem.shareable) { option in
-                        Text(LocalizedStringKey(option.title)).tag(Optional(option))
+                    ForEach(Self.choices, id: \.self) { option in
+                        Text(LocalizedStringKey(option)).tag(Optional(option))
                     }
                 }
                 .pickerStyle(.menu)
                 TextField("Size or other details", text: $details, axis: .vertical)
+                    .peakInputBox()
                     .keyboardDoneToolbar()
                 if existing == nil {
                     if people.count == 1, let person = people.first {
@@ -205,7 +217,7 @@ private struct GearOfferForm: View {
                     }
                 }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(existing == nil ? Text("Offer Gear") : Text("Edit Gear Offer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -214,9 +226,12 @@ private struct GearOfferForm: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        guard let item, !item.isEmpty else { return }
                         var offer = existing ?? TripGearOffer(item: "", details: "", offeredBy: lender)
-                        offer.item = itemName
-                        offer.checklistItem = item
+                        if item != existingTitle {
+                            offer.item = item
+                            offer.checklistItem = TripGearItem.shareable.first { $0.lendingTitles.contains(item) }
+                        }
                         offer.details = details.trimmingCharacters(in: .whitespacesAndNewlines)
                         if onSave(offer) {
                             dismiss()
@@ -224,7 +239,7 @@ private struct GearOfferForm: View {
                             showSaveError = true
                         }
                     }
-                    .disabled(itemName.isEmpty)
+                    .disabled(item?.isEmpty != false)
                 }
             }
             .alert("Couldn’t Save Gear Offer", isPresented: $showSaveError) {

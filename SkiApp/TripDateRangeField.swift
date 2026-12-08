@@ -19,7 +19,9 @@ struct TripDateRangeField: View {
                     Text(start..<end, format: Date.IntervalFormatStyle(date: .abbreviated, time: .omitted, locale: locale))
                 }
             }
+            .peakSelectionBox()
         }
+        .navigationLinkIndicatorVisibility(.hidden)
     }
 }
 
@@ -163,7 +165,7 @@ private struct TripDateRangePicker: View {
                 .frame(height: rowHeight)
                 .background {
                     if selected {
-                        Capsule().fill(endpoint ? PeakTheme.accent : PeakTheme.accent.opacity(0.15))
+                        Rectangle().fill(endpoint ? PeakTheme.accent : PeakTheme.accent.opacity(0.15))
                             .padding(.vertical, 4)
                     }
                 }

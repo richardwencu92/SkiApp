@@ -198,7 +198,7 @@ struct TripDetailView: View {
                 List {
                     costRow("Estimated Per Person", amount: individualCost, icon: "person.crop.circle")
                 }
-                .peakPageBackground()
+                .peakTripList()
                 .navigationTitle("Participant Cost Preview")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -339,11 +339,11 @@ private struct ParticipantSportsForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 SportLevelPicker(title: "Skiing Level", selection: $skiing)
                 SportLevelPicker(title: "Snowboarding Level", selection: $snowboarding)
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(participant.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -375,7 +375,7 @@ struct SkiLevelSymbol: View {
                 Image(uiImage: icon)
                     .resizable()
                     .scaledToFit()
-                    .background(.white, in: .rect(cornerRadius: 4))
+                    .background(.white, in: Rectangle())
             } else {
                 Image(systemName: "circle.dashed")
                     .foregroundStyle(.secondary)

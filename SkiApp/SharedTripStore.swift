@@ -1,5 +1,7 @@
 import FirebaseFirestore
 import Foundation
+import ImageIO
+import UIKit
 
 struct SharedTrip: Codable, Identifiable {
     var id: String
@@ -57,6 +59,7 @@ struct SharedTripMember: Codable, Identifiable {
     let inviteCode: String
     var skiingLevel: String? = nil
     var snowboardingLevel: String? = nil
+    var photoThumbnail: Data? = nil
 }
 
 enum TripInviteCode {
@@ -351,19 +354,41 @@ struct SharedTripStore {
             .updateData(["status": status.rawValue])
     }
 
-    func syncMemberName(tripIDs: [String]) async {
+    func syncMemberProfile(tripIDs: [String], photo: Data, canRemovePhoto: Bool) async {
+        let thumbnail = Self.makeProfileThumbnail(photo)
         for id in tripIDs {
             guard !Task.isCancelled else { return }
             let ref = trips.document(id).collection("members").document(userID)
             do {
                 let member = try await ref.getDocument()
-                guard !Task.isCancelled, member.exists, (member.get("name") as? String) != displayName else { continue }
-                try await ref.updateData(["name": displayName])
+                guard !Task.isCancelled, member.exists else { continue }
+                var changes: [String: Any] = [:]
+                if (member.get("name") as? String) != displayName { changes["name"] = displayName }
+                let previousPhoto = member.get("photoThumbnail") as? Data
+                if let thumbnail, thumbnail != previousPhoto {
+                    changes["photoThumbnail"] = thumbnail
+                } else if canRemovePhoto, previousPhoto != nil {
+                    changes["photoThumbnail"] = FieldValue.delete()
+                }
+                if !changes.isEmpty { try await ref.updateData(changes) }
             } catch {
                 // A trip can be removed while its member profiles are syncing.
                 continue
             }
         }
+    }
+
+    private static func makeProfileThumbnail(_ photo: Data) -> Data? {
+        guard !photo.isEmpty,
+              let source = CGImageSourceCreateWithData(photo as CFData, nil),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 96,
+              ] as CFDictionary),
+              let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.72),
+              jpeg.count <= 16_384 else { return nil }
+        return jpeg
     }
 
     func updateSportProfile(tripID: String, skiing: String?, snowboarding: String?) async throws {

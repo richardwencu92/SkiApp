@@ -22,7 +22,7 @@ struct SkiJoinSlider: View {
         GeometryReader { track in
             let travel = max(1, track.size.width - thumbSize - inset * 2)
             ZStack(alignment: .leading) {
-                Capsule().fill(trackColor)
+                Rectangle().fill(trackColor)
                 HStack {
                     if isJoining {
                         ProgressView().tint(.white)
@@ -45,8 +45,8 @@ struct SkiJoinSlider: View {
                     .foregroundStyle(trackColor)
                     .scaleEffect(x: direction, y: 1)
                     .frame(width: thumbSize, height: thumbSize)
-                    .background(.white, in: Circle())
-                    .contentShape(Circle())
+                    .background(.white, in: Rectangle())
+                    .contentShape(Rectangle())
                     .offset(x: direction * progress * travel, y: reduceMotion ? 0 : -max(0, progress - 0.75) * 36)
                     .padding(.leading, inset)
                     .gesture(slideGesture(travel: travel))

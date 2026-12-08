@@ -111,7 +111,7 @@ struct TripCalendarView: View {
                     .frame(width: 5, height: 5)
             }
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(isSelected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+            .background(isSelected ? Color.accentColor.opacity(0.18) : .clear, in: Rectangle())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -151,7 +151,7 @@ struct TripCalendarView: View {
                     }
                     .foregroundStyle(.primary)
                     .padding(12)
-                    .background(PeakTheme.highlight, in: .rect(cornerRadius: 12))
+                    .background(PeakTheme.highlight, in: Rectangle())
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -71,7 +71,7 @@ struct TripLodgingView: View {
                 } actions: {
                     if access?.isOrganizer != false {
                         Button("Add Lodging") { editor = .lodging }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(PeakPanelButtonStyle())
                     }
                 }
                 .peakPageBackground()
@@ -85,17 +85,20 @@ struct TripLodgingView: View {
             }
         }
         .sheet(item: $editor) { editor in
-            switch editor {
-            case .lodging:
-                TripLodgingForm(
-                    lodging: trip.lodging ?? TripLodging(checkIn: trip.startDate, checkout: trip.endDate),
-                    locale: locale,
-                    isNew: trip.lodging == nil,
-                    onSave: onSave
-                )
-            case .room(let roomEditor):
-                roomForm(for: roomEditor)
+            Group {
+                switch editor {
+                case .lodging:
+                    TripLodgingForm(
+                        lodging: trip.lodging ?? TripLodging(checkIn: trip.startDate, checkout: trip.endDate),
+                        locale: locale,
+                        isNew: trip.lodging == nil,
+                        onSave: onSave
+                    )
+                case .room(let roomEditor):
+                    roomForm(for: roomEditor)
+                }
             }
+            .presentationDetents([.large])
         }
     }
 
@@ -174,9 +177,10 @@ private struct TripLodgingForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section("Lodging Details") {
                     TextField("Property name", text: $draft.name)
+                        .peakInputBox()
                     LodgingAddressField(address: $draft.address)
                     TripCountStepper(value: parkingCount, minimum: -1, maximum: TripCountLimit.parkingSpots) {
                         LabeledContent("Parking Spots") {
@@ -199,10 +203,11 @@ private struct TripLodgingForm: View {
 
                 Section("Notes") {
                     TextField("Parking, check-in instructions, or other details", text: $draft.notes, axis: .vertical)
+                        .peakInputBox()
                         .keyboardDoneToolbar()
                 }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(Text(isNew ? "Add Lodging" : "Edit Lodging"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -238,6 +243,7 @@ private struct LodgingAddressField: View {
 
     var body: some View {
         TextField("Address", text: $address, axis: .vertical)
+            .peakInputBox()
             .textContentType(.fullStreetAddress)
             .focused($focused)
             .keyboardDoneToolbar(focus: $focused)

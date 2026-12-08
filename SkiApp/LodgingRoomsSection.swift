@@ -147,8 +147,9 @@ struct LodgingRoomForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 TextField("Room name", text: $name)
+                    .peakInputBox()
                 Section("Beds") {
                     bedStepper("Full", count: $beds.full)
                     bedStepper("Queen", count: $beds.queen)
@@ -163,7 +164,7 @@ struct LodgingRoomForm: View {
                     }
                 }
             }
-            .peakPageBackground()
+            .peakTripList()
             .navigationTitle(room == nil ? "Add Room" : "Edit Room")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
