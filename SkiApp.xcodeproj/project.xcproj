@@ -48,11 +48,38 @@
         "compile-sources",
         "frameworks",
         "resources",
+        {
+          "kind": "script",
+          "name": "Upload Crashlytics Symbols",
+          "input-paths": [
+            "$(DWARF_DSYM_FOLDER_PATH)/$(DWARF_DSYM_FILE_NAME)",
+            "$(DWARF_DSYM_FOLDER_PATH)/$(DWARF_DSYM_FILE_NAME)/Contents/Resources/DWARF/$(PRODUCT_NAME)",
+            "$(DWARF_DSYM_FOLDER_PATH)/$(DWARF_DSYM_FILE_NAME)/Contents/Info.plist",
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist",
+            "$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
+            "$(BUILD_DIR)/../../SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run",
+            "$(BUILD_DIR)/../../SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols",
+          ],
+          "run-on-every-build": true,
+          "shell": "/bin/sh",
+          "script": [
+            "# Upload symbols for distributed iOS builds.",
+            "if [ \"$CONFIGURATION\" != \"Release\" ] || [ \"$PLATFORM_NAME\" != \"iphoneos\" ]; then",
+            "  exit 0",
+            "fi",
+            "\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"",
+            "",
+          ],
+        },
       ],
       "package-product-members": [
         {
           "package": "GoogleSignIn-iOS",
           "product-name": "GoogleSignIn",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "firebase-ios-sdk",
+          "product-name": "FirebaseAnalyticsCore",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "firebase-ios-sdk",
@@ -64,6 +91,10 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "firebase-ios-sdk",
+          "product-name": "FirebaseCrashlytics",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "firebase-ios-sdk",
           "product-name": "FirebaseFirestore",
           "build-phase": { "build-phase": "frameworks" },
         },
@@ -72,7 +103,7 @@
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": "SkiApp.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "1",
+        "CURRENT_PROJECT_VERSION": "3",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "SkiApp-Info.plist",
@@ -136,8 +167,7 @@
     "CLANG_WARN__DUPLICATE_METHOD_MATCH": "YES",
     "COPY_PHASE_STRIP": "NO",
     "DEAD_CODE_STRIPPING": "YES",
-    "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
-    "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
+    "DEBUG_INFORMATION_FORMAT": "dwarf-with-dsym",
     "DEVELOPMENT_TEAM": "M94HT74M93",
     "ENABLE_NS_ASSERTIONS[config=Release]": "NO",
     "ENABLE_STRICT_OBJC_MSGSEND": "YES",

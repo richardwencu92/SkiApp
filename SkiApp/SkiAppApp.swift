@@ -8,10 +8,10 @@ struct SkiAppApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .doneOnSubmit()
                 .environment(\.locale, Locale(identifier: language))
                 .environmentObject(googleAccount)
-                .tint(PeakTheme.accent)
-                .onOpenURL(perform: googleAccount.handle)
+                .tint(PeakTheme.pine)
         }
     }
 }

@@ -6,6 +6,7 @@ struct TripSeatControls: View {
     let assigned: Set<UUID>
     let capacity: Int
     let joinTitle: LocalizedStringKey
+    let assignTitle: LocalizedStringKey
     let leaveTitle: LocalizedStringKey
     var reservedSpots = 0
     let onChange: ([UUID]) -> Void
@@ -13,13 +14,14 @@ struct TripSeatControls: View {
     @Environment(\.sharedPlanningAccess) private var access
     @EnvironmentObject private var account: GoogleAccount
 
-    private var availablePeople: [UUID] {
-        ([trip.id] + (trip.participants ?? []).map(\.id)).filter { canAssign($0) && !assigned.contains($0) }
+    private var availableGuests: [UUID] {
+        guard access?.isOrganizer != false else { return [] }
+        return (trip.participants ?? []).map(\.id).filter { !assigned.contains($0) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(members.count + reservedSpots) of \(capacity + reservedSpots) spots filled")
+            Text("\(members.count + reservedSpots) of \(capacity + reservedSpots) spots taken")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
@@ -28,18 +30,27 @@ struct TripSeatControls: View {
                     .font(.subheadline)
             }
 
-            if members.count < capacity && !availablePeople.isEmpty {
-                Menu(joinTitle, systemImage: "person.badge.plus") {
-                    ForEach(availablePeople, id: \.self) { id in
-                        Button {
-                            guard members.count < capacity, !assigned.contains(id) else { return }
-                            onChange(members + [id])
-                        } label: {
-                            name(for: id)
+            if members.count < capacity {
+                if !assigned.contains(trip.id) {
+                    Button(joinTitle, systemImage: "person.badge.plus") {
+                        join(trip.id)
+                    }
+                    .buttonStyle(.borderless)
+                }
+
+                let guests = availableGuests
+                if !guests.isEmpty {
+                    Menu(assignTitle, systemImage: "person.badge.plus") {
+                        ForEach(guests, id: \.self) { id in
+                            Button {
+                                join(id)
+                            } label: {
+                                name(for: id)
+                            }
                         }
                     }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
             }
 
             let removablePeople = members.filter(canAssign)
@@ -56,6 +67,11 @@ struct TripSeatControls: View {
                 .buttonStyle(.borderless)
             }
         }
+    }
+
+    private func join(_ id: UUID) {
+        guard canAssign(id), members.count < capacity, !assigned.contains(id) else { return }
+        onChange(members + [id])
     }
 
     private func canAssign(_ id: UUID) -> Bool {

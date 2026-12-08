@@ -12,9 +12,9 @@ struct TripTravelView: View {
 
     var body: some View {
         List {
-            flightSection(for: access?.displayName ?? account.effectiveDisplayName, id: trip.id, sampleIndex: 0)
-            ForEach(Array((trip.participants ?? []).enumerated()), id: \.element.id) { index, participant in
-                flightSection(for: participant.name, id: participant.id, sampleIndex: index + 1)
+            flightSection(for: access?.displayName ?? account.effectiveDisplayName, id: trip.id)
+            ForEach(trip.participants ?? []) { participant in
+                flightSection(for: participant.name, id: participant.id)
             }
         }
         .peakPageBackground()
@@ -32,31 +32,25 @@ struct TripTravelView: View {
         }
     }
 
-    private func flightSection(for name: String, id: UUID, sampleIndex: Int) -> some View {
+    private func flightSection(for name: String, id: UUID) -> some View {
         let saved = trip.flights?[id]
-        let flights = saved ?? (access == nil
-            ? Self.samples[sampleIndex % Self.samples.count]
-            : TripFlights(arrival: Self.emptyFlight, departure: Self.emptyFlight))
+        let flights = saved ?? TripFlights(arrival: Self.emptyFlight, departure: Self.emptyFlight)
 
         return Section {
-            if saved != nil || access == nil {
+            if saved != nil {
                 flightRow("Arrival", flight: flights.arrival, timeAirport: flights.arrival.destination)
                 flightRow("Departure", flight: flights.departure, timeAirport: flights.departure.origin)
             } else {
                 Text("No flights added yet.").foregroundStyle(.secondary)
             }
             if access == nil || access?.isOrganizer == true || id == trip.id {
-                let isNew = saved == nil && access != nil
+                let isNew = saved == nil
                 Button(isNew ? "Add Flights" : "Edit Flights", systemImage: isNew ? "plus" : "pencil") {
                     editor = FlightEditor(id: id, name: name.isEmpty ? String(localized: "You") : name, flights: flights, wasSaved: saved != nil)
                 }
             }
         } header: {
             if name.isEmpty { Text("You") } else { Text(verbatim: name) }
-        } footer: {
-            if saved == nil && access == nil {
-                Text("Sample flights")
-            }
         }
     }
 
@@ -115,18 +109,7 @@ struct TripTravelView: View {
 
     private static let emptyFlight = TripFlight(airline: "", origin: "", destination: "", time: "")
 
-    private static let samples: [TripFlights] = [
-        sample(airline: "United", airport: "SFO", arrival: "10:20 AM", departure: "5:45 PM"),
-        sample(airline: "Delta", airport: "SEA", arrival: "11:05 AM", departure: "4:30 PM"),
-        sample(airline: "Southwest", airport: "LAX", arrival: "12:15 PM", departure: "6:10 PM")
-    ]
 
-    private static func sample(airline: String, airport: String, arrival: String, departure: String) -> TripFlights {
-        TripFlights(
-            arrival: TripFlight(airline: airline, origin: airport, destination: "DEN", time: arrival),
-            departure: TripFlight(airline: airline, origin: "DEN", destination: airport, time: departure)
-        )
-    }
 }
 
 private struct TripFlightForm: View {

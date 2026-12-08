@@ -1,5 +1,5 @@
 // Set this once the external TestFlight group has a public invitation.
-const testFlightURL = "";
+const testFlightURL = "https://testflight.apple.com/join/ESykWayq";
 const code = location.hash.slice(1).toLowerCase();
 const valid = /^(t-)?([23456789abcdefghijkmnpqrstuvwxyz]{12}|[a-z0-9]{32})$/.test(code);
 document.getElementById("invalid").hidden = valid;

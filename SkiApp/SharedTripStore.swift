@@ -164,7 +164,7 @@ struct SharedTripStore {
         }
     }
 
-    func create(_ draft: SharedTrip, coverEdit: TripCoverEdit? = nil) async throws {
+    func create(_ draft: SharedTrip, coverEdit: TripCoverEdit? = nil) async throws -> SharedTrip {
         var trip = draft
         let ref = trips.document(trip.id)
         let batch = db.batch()
@@ -174,6 +174,7 @@ struct SharedTripStore {
         batch.setData(try Firestore.Encoder().encode(trip), forDocument: ref)
         try setMember(in: batch, trip: ref, status: .going, code: "")
         try await batch.commit()
+        return trip
     }
 
     func update(_ trip: SharedTrip, coverEdit: TripCoverEdit? = nil) async throws {

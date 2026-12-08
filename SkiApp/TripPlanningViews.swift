@@ -39,12 +39,12 @@ struct TripSectionSelector: View {
                                 .font(.caption2)
                                 .multilineTextAlignment(.center)
                         }
-                        .foregroundStyle(selectedSection == section ? PeakTheme.accent : .secondary)
+                        .foregroundStyle(selectedSection == section ? PeakTheme.pine : .secondary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if selectedSection == section {
                                 RoundedRectangle(cornerRadius: 12)
-                                    .fill(PeakTheme.accent.opacity(0.13))
+                                    .fill(PeakTheme.forestSurface)
                             }
                         }
                         .contentShape(Rectangle())
@@ -83,17 +83,18 @@ extension EnvironmentValues {
 struct TripGearView: View {
     let trip: SkiTrip
     let onSaveOffers: ([TripGearOffer]) -> Bool
+    @Environment(\.locale) private var locale
     @AppStorage private var packedGear: Int
-    @AppStorage private var rentalGear: Int
-    @AppStorage private var liftPass: LiftPass
+    private var personalSkiCosts: PersonalSkiCosts
+    @State private var editingDayTicket = false
+    @State private var dayTicketInput = ""
 
     init(trip: SkiTrip, checklistKey: String? = nil, onSaveOffers: @escaping ([TripGearOffer]) -> Bool) {
         self.trip = trip
         self.onSaveOffers = onSaveOffers
         let key = checklistKey ?? trip.id.uuidString
+        personalSkiCosts = PersonalSkiCosts(checklistKey: key)
         _packedGear = AppStorage(wrappedValue: 0, "packedGear.\(key)")
-        _rentalGear = AppStorage(wrappedValue: 0, "rentalGear.\(key)")
-        _liftPass = AppStorage(wrappedValue: .unselected, "liftPass.\(key)")
     }
 
     var body: some View {
@@ -111,19 +112,125 @@ struct TripGearView: View {
             }
 
             Section("Lift Tickets") {
-                Picker("Pass type", selection: $liftPass) {
-                    ForEach(LiftPass.allCases, id: \.self) { pass in
+                Picker("Pass type", selection: Binding(
+                    get: { ticketOptions.contains(personalSkiCosts.liftPass) ? personalSkiCosts.liftPass : .unselected },
+                    set: { personalSkiCosts.liftPass = $0 }
+                )) {
+                    ForEach(ticketOptions, id: \.self) { pass in
                         Text(pass.title).tag(pass)
                     }
                 }
                 .pickerStyle(.menu)
 
+                if personalSkiCosts.liftPass == .dayPasses {
+                    Toggle("25% Friends & Family Discount", isOn: Binding(
+                        get: { personalSkiCosts.friendsAndFamilyDiscount },
+                        set: { personalSkiCosts.friendsAndFamilyDiscount = $0 }
+                    ))
+                    if personalSkiCosts.friendsAndFamilyDiscount {
+                        LabeledContent("Discounted Day Pass per Day") {
+                            Text(personalSkiCosts.dayTicketRate(for: trip.resort)
+                                .formatted(.currency(code: "USD").locale(locale)))
+                        }
+                    }
+                }
+
                 checklistRow(.pass)
+                blackoutNotice
+            }
+
+            if personalSkiCosts.rentalGear != 0 || personalSkiCosts.liftPass == .dayPasses {
+                let days = PersonalSkiCosts.skiDays(from: trip.startDate, to: trip.endDate)
+                Section {
+                    LabeledContent("Ski Days") { Text(days, format: .number) }
+                    if personalSkiCosts.liftPass == .dayPasses {
+                        Button {
+                            dayTicketInput = TripCost.input(personalSkiCosts.dayTicketCents(for: trip.resort), locale: locale)
+                            editingDayTicket = true
+                        } label: {
+                            LabeledContent("Day Pass per Day") {
+                                Text(TripCost.amount(personalSkiCosts.dayTicketCents(for: trip.resort))
+                                    .formatted(.currency(code: "USD").locale(locale)))
+                                Image(systemName: "pencil")
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    LabeledContent("Gear Rentals & Day Passes") {
+                        Text(personalSkiCosts.estimate(days: days, resort: trip.resort).formatted(.currency(code: "USD").locale(locale)))
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Gear rentals are estimated at $60 per day. Arrival and departure days are excluded.")
+                        if personalSkiCosts.liftPass == .dayPasses {
+                            if personalSkiCosts.dayTicketOverride != nil {
+                                Text("Using your day pass price.")
+                            } else if ResortDayTicketRates.publishedCents(for: trip.resort) != nil {
+                                Link("Adult weekday estimate from OnTheSnow", destination: ResortDayTicketRates.source)
+                            } else {
+                                Text("No resort estimate available. Using $150 per ski day.")
+                            }
+                        }
+                    }
+                }
             }
 
             AvailableGearSection(trip: trip, onSave: onSaveOffers)
         }
         .peakPageBackground()
+        .alert("Day Pass per Day", isPresented: $editingDayTicket) {
+            TextField("Price (USD)", text: $dayTicketInput)
+                .keyboardType(.decimalPad)
+            Button("Save") {
+                if let cents = TripCost.cents(from: dayTicketInput, locale: locale) {
+                    personalSkiCosts.dayTicketOverride = cents
+                }
+            }
+            .disabled(TripCost.cents(from: dayTicketInput, locale: locale) == nil)
+            if personalSkiCosts.dayTicketOverride != nil {
+                Button("Reset to Estimated Price") { personalSkiCosts.dayTicketOverride = nil }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enter the adult ticket price for one ski day.")
+        }
+    }
+
+    private var passNetwork: ResortPassNetwork? { ResortPassNetwork.forResort(trip.resort) }
+
+    private var ticketOptions: [LiftPass] {
+        switch passNetwork {
+        case .epic: [.unselected, .epic, .dayPasses]
+        case .ikon: [.unselected, .ikon, .dayPasses]
+        case nil: [.unselected, .dayPasses]
+        }
+    }
+
+    @ViewBuilder
+    private var blackoutNotice: some View {
+        if let network = passNetwork {
+            let dates = network.blackouts(for: trip)
+            VStack(alignment: .leading, spacing: 5) {
+                if !dates.isEmpty {
+                    Label("Blackout dates during this trip", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                    Text(dates.map { $0.formatted(.dateTime.month(.abbreviated).day().locale(locale)) }
+                        .formatted(.list(type: .and).locale(locale)))
+                } else if network.hasCalendar(for: trip) {
+                    Text("No listed blackout dates during this trip")
+                } else {
+                    Text("No blackout calendar available for these dates")
+                }
+                Text(network.passNote(for: trip.resort))
+                    .foregroundStyle(.secondary)
+                Link("Official blackout dates", destination: network.source(for: trip.resort))
+            }
+            .font(.footnote)
+        } else {
+            Text("No pass blackout dates available for this resort.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var packedItems: Int {
@@ -136,7 +243,7 @@ struct TripGearView: View {
     private func checklistRow(_ item: GearItem) -> some View {
         let isPacked = packedItems & item.mask != 0
         if item.canRent {
-            let status: GearStatus = rentalGear & item.mask != 0 ? .rent : (isPacked ? .packed : .notPacked)
+            let status: GearStatus = personalSkiCosts.rentalGear & item.mask != 0 ? .rent : (isPacked ? .packed : .notPacked)
             LabeledContent {
                 Picker(LocalizedStringKey(item.title), selection: Binding(
                     get: { status },
@@ -183,7 +290,7 @@ struct TripGearView: View {
 
     private func setGearStatus(_ status: GearStatus, for item: GearItem) {
         packedGear = status == .packed ? packedItems | item.mask : packedItems & ~item.mask
-        rentalGear = status == .rent ? rentalGear | item.mask : rentalGear & ~item.mask
+        personalSkiCosts.rentalGear = status == .rent ? personalSkiCosts.rentalGear | item.mask : personalSkiCosts.rentalGear & ~item.mask
     }
 
     private enum GearStatus: CaseIterable {
@@ -198,7 +305,7 @@ struct TripGearView: View {
         }
     }
 
-    private enum LiftPass: String, CaseIterable {
+    enum LiftPass: String, CaseIterable {
         case unselected = "Select a pass"
         case ikon = "Ikon"
         case epic = "Epic"
@@ -227,7 +334,7 @@ struct TripGearView: View {
             case .goggles: SnowGearIcon(item: .goggles).stroke(lineWidth: 1.65)
             case .gloves: Image(systemName: "hand.raised.fill")
             case .jacket: Image(systemName: "jacket.fill")
-            case .snowPants: Text(verbatim: "👖")
+            case .snowPants: SnowGearIcon(item: .snowPants).stroke(lineWidth: 1.65)
             case .layers: Image(systemName: "tshirt.fill")
             case .socks: Text(verbatim: "🧦")
             case .pass: Image(systemName: "ticket.fill")
@@ -254,7 +361,7 @@ struct TripGearView: View {
 
 private struct SnowGearIcon: Shape {
     enum Item {
-        case boots, poles, helmet, goggles
+        case boots, poles, helmet, goggles, snowPants
     }
 
     let item: Item
@@ -272,6 +379,27 @@ private struct SnowGearIcon: Shape {
         }
 
         switch item {
+        case .snowPants:
+            move(5, 3)
+            line(19, 3)
+            line(20, 10)
+            line(21, 21)
+            line(14, 21)
+            line(12, 10)
+            line(10, 21)
+            line(3, 21)
+            line(4, 10)
+            path.closeSubpath()
+            move(5, 6)
+            line(19, 6)
+            move(4, 14)
+            line(9, 15)
+            move(15, 15)
+            line(20, 14)
+            move(4, 18)
+            line(10, 18)
+            move(14, 18)
+            line(20, 18)
         case .boots:
             move(4, 20)
             line(4, 16)
@@ -343,5 +471,37 @@ private struct SnowGearIcon: Shape {
             line(9, 9)
         }
         return path.applying(CGAffineTransform(a: size, b: 0, c: 0, d: size, tx: offset.x, ty: offset.y))
+    }
+}
+
+enum TripCountLimit {
+    static let capacity = 50
+    static let parkingSpots = 20
+    static let bedsPerRoom = 12
+    static let passengerSeats = 15
+}
+
+struct TripCountStepper<Label: View>: View {
+    @Binding var value: Int
+    let minimum: Int
+    let maximum: Int
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        Stepper(
+            onIncrement: value < maximum ? increment : nil,
+            onDecrement: value > minimum ? decrement : nil,
+            label: label
+        )
+    }
+
+    private func increment() {
+        guard value < maximum else { return }
+        value += 1
+    }
+
+    private func decrement() {
+        guard value > minimum else { return }
+        value -= 1
     }
 }

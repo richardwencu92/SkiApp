@@ -8,13 +8,21 @@ struct TripLodgingView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.sharedPlanningAccess) private var access
-    @State private var isEditing = false
+    @State private var editor: Editor?
+
+    private enum Editor: Hashable, Identifiable {
+        case lodging
+        case room(LodgingRoomEditor)
+
+        var id: Self { self }
+    }
 
     var body: some View {
         Group {
             if let lodging = trip.lodging {
                 List {
-                    Section("Property") {
+                    Section("Lodging Details") {
+                        let carCount = (trip.rentals ?? []).filter { !$0.isSample }.count
                         Label(lodging.name, systemImage: "bed.double")
                         if !lodging.address.isEmpty {
                             Label(lodging.address, systemImage: "mappin.and.ellipse")
@@ -22,27 +30,19 @@ struct TripLodgingView: View {
                         }
 
                         if let capacity = lodging.parkingSpots {
-                            let carCount = (trip.rentals ?? []).filter { !$0.isSample }.count
                             let spotsLeft = max(0, capacity - carCount)
                             LabeledContent {
-                                Text("\(spotsLeft) of \(capacity) left")
+                                Text("\(spotsLeft) of \(capacity) available")
                             } label: {
                                 Label("Parking Spots", systemImage: "parkingsign.circle")
                             }
-                            if carCount > capacity {
-                                Text("Extra parking needed for \(carCount - capacity) vehicles.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
                         }
-                    }
-
-                    Section("Stay") {
-                        LabeledContent("Check-in") {
-                            Text(lodging.checkIn, format: .dateTime.month().day().year())
-                        }
-                        LabeledContent("Checkout") {
-                            Text(lodging.checkout, format: .dateTime.month().day().year())
+                        Label(SkiTrip.dateLabel(from: lodging.checkIn, to: lodging.checkout, locale: locale),
+                              systemImage: "calendar")
+                        if let capacity = lodging.parkingSpots, carCount > capacity {
+                            Text("Extra parking needed for \(carCount - capacity) vehicles.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
                     }
 
@@ -52,7 +52,7 @@ struct TripLodgingView: View {
                         finalizedCount: trip.finalizedCosts?.participantCount
                     )
 
-                    LodgingRoomsSection(trip: trip, rooms: lodging.rooms ?? []) { rooms in
+                    LodgingRoomsSection(trip: trip, rooms: lodging.rooms ?? [], onEdit: { editor = .room($0) }) { rooms in
                         var updated = lodging
                         updated.rooms = rooms
                         return onSave(updated)
@@ -69,7 +69,7 @@ struct TripLodgingView: View {
                     Label("No lodging added", systemImage: "bed.double")
                 } actions: {
                     if access?.isOrganizer != false {
-                        Button("Add Lodging") { isEditing = true }
+                        Button("Add Lodging") { editor = .lodging }
                             .buttonStyle(.borderedProminent)
                     }
                 }
@@ -79,18 +79,61 @@ struct TripLodgingView: View {
         .toolbar {
             if trip.lodging != nil && access?.isOrganizer != false {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Edit") { isEditing = true }
+                    Button("Edit") { editor = .lodging }
                 }
             }
         }
-        .sheet(isPresented: $isEditing) {
-            TripLodgingForm(
-                lodging: trip.lodging ?? TripLodging(checkIn: trip.startDate, checkout: trip.endDate),
-                locale: locale,
-                isNew: trip.lodging == nil,
-                onSave: onSave
-            )
+        .sheet(item: $editor) { editor in
+            switch editor {
+            case .lodging:
+                TripLodgingForm(
+                    lodging: trip.lodging ?? TripLodging(checkIn: trip.startDate, checkout: trip.endDate),
+                    locale: locale,
+                    isNew: trip.lodging == nil,
+                    onSave: onSave
+                )
+            case .room(let roomEditor):
+                roomForm(for: roomEditor)
+            }
         }
+    }
+
+    @ViewBuilder
+    private func roomForm(for editor: LodgingRoomEditor) -> some View {
+        switch editor {
+        case .add:
+            LodgingRoomForm { name, counts in
+                guard let counts else { return false }
+                return saveRoom(id: nil, name: name, counts: counts)
+            }
+        case .edit(let id):
+            if let room = trip.lodging?.rooms?.first(where: { $0.id == id }) {
+                LodgingRoomForm(room: room) { name, counts in
+                    saveRoom(id: id, name: name, counts: counts)
+                }
+            } else {
+                ContentUnavailableView("Room No Longer Available", systemImage: "bed.double")
+            }
+        }
+    }
+
+    private func saveRoom(id: UUID?, name: String, counts: TripRoom.BedCounts?) -> Bool {
+        guard access?.isOrganizer != false, var lodging = trip.lodging else { return false }
+        var rooms = lodging.rooms ?? []
+        if let id {
+            guard let index = rooms.firstIndex(where: { $0.id == id }) else { return false }
+            if let counts {
+                guard counts.sleepingSpots >= rooms[index].occupants.count else { return false }
+                rooms[index].updateBedCounts(counts)
+            }
+            rooms[index].name = name
+        } else if let counts {
+            rooms.append(TripRoom(name: name, bedCounts: counts))
+        } else {
+            return false
+        }
+        lodging.rooms = rooms
+        return onSave(lodging)
     }
 }
 
@@ -131,10 +174,10 @@ private struct TripLodgingForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Property") {
+                Section("Lodging Details") {
                     TextField("Property name", text: $draft.name)
                     LodgingAddressField(address: $draft.address)
-                    Stepper(value: parkingCount, in: -1...Int.max) {
+                    TripCountStepper(value: parkingCount, minimum: -1, maximum: TripCountLimit.parkingSpots) {
                         LabeledContent("Parking Spots") {
                             if let spots = draft.parkingSpots {
                                 Text(spots, format: .number)
@@ -143,14 +186,11 @@ private struct TripLodgingForm: View {
                             }
                         }
                     }
-                }
-
-                Section("Stay") {
                     TripDateRangeField(
                         start: $draft.checkIn,
                         end: $draft.checkout,
-                        title: "Check-in and Checkout",
-                        calendarTitle: "Stay"
+                        title: "Check-in and Check-out",
+                        calendarTitle: "Stay Dates"
                     )
                 }
 
@@ -158,6 +198,7 @@ private struct TripLodgingForm: View {
 
                 Section("Notes") {
                     TextField("Parking, check-in instructions, or other details", text: $draft.notes, axis: .vertical)
+                        .keyboardDoneToolbar()
                 }
             }
             .peakPageBackground()
@@ -198,6 +239,7 @@ private struct LodgingAddressField: View {
         TextField("Address", text: $address, axis: .vertical)
             .textContentType(.fullStreetAddress)
             .focused($focused)
+            .keyboardDoneToolbar(focus: $focused)
             .onChange(of: query) { _, value in suggestions.search(value) }
             .onDisappear { suggestions.search("") }
 

@@ -97,7 +97,7 @@ struct TripDetailView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
 
-            Section("Trip Details") {
+            Section {
                 ResortDetailRows(resort: trip.resort)
                 Label(trip.dateLabel(locale: locale), systemImage: "calendar")
                 costRow("Estimated Total", amount: totalCost, icon: "dollarsign.circle")
@@ -106,7 +106,7 @@ struct TripDetailView: View {
                     .buttonStyle(.borderless)
             }
 
-            ResortSnowForecastView(resort: trip.resort)
+            ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
                 .id(trip.resort)
 
             Section {
@@ -117,7 +117,8 @@ struct TripDetailView: View {
                         name: account.effectiveDisplayName,
                         skiing: SkiLevel(rawValue: profileSkiingLevel ?? ""),
                         snowboarding: SkiLevel(rawValue: profileSnowboardingLevel ?? ""),
-                        legacyLevel: profileSkiingLevel == nil && profileSnowboardingLevel == nil ? trip.organizerLevel : nil
+                        legacyLevel: profileSkiingLevel == nil && profileSnowboardingLevel == nil ? trip.organizerLevel : nil,
+                        allowsEditing: true
                     ) {
                         ProfileSettingsView()
                     }
@@ -220,6 +221,7 @@ struct TripDetailView: View {
         }
         .alert("Add Participant", isPresented: $showAddParticipant) {
             TextField("Name", text: $participantName)
+                .submitLabel(.done)
             Button("Cancel", role: .cancel) {}
             Button("Add") {
                 let name = participantName.trimmingCharacters(in: .whitespacesAndNewlines)

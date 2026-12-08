@@ -49,6 +49,7 @@ enum TripHomeReminder: Int, CaseIterable, Identifiable {
 struct TripDestination: Hashable {
     let id: SkiTrip.ID
     var section: TripSection = .event
+    var showsTripTabsTip = false
 }
 
 struct TripHomeReminders: View {

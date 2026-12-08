@@ -52,8 +52,14 @@ struct TripCoverField: View {
                 } label: {
                     Label("Choose Cover Photo", systemImage: "photo.badge.plus")
                         .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 176)
-                        .background(PeakTheme.highlight)
+                        .foregroundStyle(PeakTheme.pine)
+                        .padding(.top, 126)
+                        .padding(.bottom, 16)
+                        .frame(maxWidth: .infinity, minHeight: 176, alignment: .bottom)
+                        .background {
+                            AlpineCoverBackdrop()
+                                .accessibilityHidden(true)
+                        }
                         .clipShape(.rect(cornerRadius: 20))
                 }
                 .buttonStyle(.plain)
@@ -217,6 +223,7 @@ struct SharedTripCoverView: View {
     let trip: SharedTrip
     let store: SharedTripStore
     var height: CGFloat = 176
+    var fillsCard = false
 
     @State private var loadedCover: LoadedCover?
 
@@ -237,7 +244,8 @@ struct SharedTripCoverView: View {
             isBreckenridge: trip.preview.isBreckenridge,
             stockResort: uploadReference == nil ? trip.cover : nil,
             uploadedImage: loadedCover?.reference == uploadReference ? loadedCover?.image : nil,
-            usesResortPhoto: uploadReference == nil
+            usesResortPhoto: uploadReference == nil,
+            fillsCard: fillsCard
         )
         .task(id: uploadReference) {
             guard let reference = uploadReference, loadedCover?.reference != reference,

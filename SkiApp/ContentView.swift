@@ -13,7 +13,11 @@ struct ContentView: View {
     @State private var tripPath: [TripDestination] = []
     @State private var didChooseLaunchTrip = false
     @State private var inviteLink: TripInviteLink?
+    @State private var pendingInviteLink: TripInviteLink?
     @State private var joinedTripID: String?
+    @State private var pendingCreatedTrip: SharedTrip?
+    @State private var createdTripPreview: SharedTrip?
+    @AppStorage(FirstRunTip.Topic.welcome.storageKey) private var dismissedWelcome = false
 
     private var trips: [SkiTrip] {
         let decoded = (try? JSONDecoder().decode([SkiTrip].self, from: savedTrips)) ?? []
@@ -28,13 +32,20 @@ struct ContentView: View {
         let sharedCounts = Dictionary(sharedTrips.map { ($0.previewID, $0.memberIDs.count) }, uniquingKeysWith: { first, _ in first })
         return NavigationStack(path: $tripPath) {
             List {
+                if !dismissedWelcome {
+                    FirstRunTip(.welcome)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
                 Section {
                     HomeProfileSummary()
-                        .listRowBackground(PeakTheme.highlight)
+                        .listRowBackground(PeakTheme.forestSurface)
                 }
 
-                Text("Upcoming Trips")
+                Label("Upcoming Trips", systemImage: "tree.fill")
                     .font(.headline)
+                    .foregroundStyle(PeakTheme.pine)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .accessibilityAddTraits(.isHeader)
@@ -63,29 +74,35 @@ struct ContentView: View {
                 ForEach(upcoming) { trip in
                     let expanded = trip.id == upcoming.first?.id
                     Section {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if expanded {
-                                Group {
-                                    if let shared = sharedTrips.first(where: { $0.previewID == trip.id }),
-                                       let store = account.sharedTripStore {
-                                        SharedTripCoverView(trip: shared, store: store, height: 145)
-                                    } else {
-                                        TripCoverView(resort: trip.resort, height: 145, isBreckenridge: trip.isBreckenridge)
+                        if expanded {
+                            upcomingTripContent(trip, expanded: true, sharedMemberCount: sharedCounts[trip.id])
+                                .padding(16)
+                                .background {
+                                    Color.black.opacity(0.74)
+                                        .mask {
+                                            VStack(spacing: 0) {
+                                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                                    .frame(height: 60)
+                                                Color.black
+                                            }
+                                        }
+                                        .padding(.top, -60)
+                                        .allowsHitTesting(false)
+                                }
+                                .environment(\.colorScheme, .dark)
+                                .padding(.top, 125)
+                                .background {
+                                    GeometryReader { geometry in
+                                        homeTripCover(trip, height: geometry.size.height)
                                     }
                                 }
-                                .buttonStyle(.borderless)
-                            }
-                            NavigationLink(value: TripDestination(id: trip.id)) {
-                                tripPreview(trip, expanded: expanded, sharedMemberCount: sharedCounts[trip.id])
-                            }
-                            tripRole(for: trip.id)
-                            if let shared = sharedTrips.first(where: { $0.previewID == trip.id }),
-                               let store = account.sharedTripStore, shared.organizerID != store.userID {
-                                TripHomeReminders(trip: shared, store: store)
-                                    .id(store.userID)
-                            }
+                                .clipped()
+                                .listRowInsets(EdgeInsets())
+                                .listRowSeparator(.hidden)
+                        } else {
+                            upcomingTripContent(trip, expanded: false, sharedMemberCount: sharedCounts[trip.id])
+                                .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
                         }
-                        .listRowBackground(expanded ? PeakTheme.highlight : Color(uiColor: .secondarySystemGroupedBackground))
                     }
                 }
 
@@ -111,17 +128,31 @@ struct ContentView: View {
             .listSectionSpacing(10)
             .peakPageBackground()
             .navigationDestination(for: TripDestination.self) { destination in
-                if let trip = sharedTrips.first(where: { $0.previewID == destination.id }),
-                   let store = account.sharedTripStore {
-                    SharedTripDetail(trip: trip, store: store, initialSection: destination.section)
-                } else if let trip = trips.first(where: { $0.id == destination.id }) {
-                    TripDetailView(trip: trip, onSaveTrip: updateTrip, onDeleteTrip: deleteTrip)
+                let preview = createdTripPreview.flatMap { $0.previewID == destination.id ? $0 : nil }
+                Group {
+                    if let trip = sharedTrips.first(where: { $0.previewID == destination.id }) ?? preview,
+                       let store = account.sharedTripStore {
+                        SharedTripDetail(
+                            trip: trip, store: store, initialSection: destination.section,
+                            showsTripTabsTip: destination.showsTripTabsTip
+                        )
+                    } else if let trip = trips.first(where: { $0.id == destination.id }) {
+                        TripDetailView(trip: trip, onSaveTrip: updateTrip, onDeleteTrip: deleteTrip)
+                    }
+                }
+                .navigationBarBackButtonHidden(true)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back to Home", systemImage: "chevron.backward", action: returnHome)
+                            .labelStyle(.iconOnly)
+                    }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Join or Create a Trip", systemImage: "plus") {
+                        dismissedWelcome = true
                         isCreatingTrip = true
                     }
                 }
@@ -133,30 +164,37 @@ struct ContentView: View {
                     ProfileButton()
                 }
             }
-            .sheet(item: $inviteLink) { invite in
+            .sheet(item: $inviteLink, onDismiss: presentPendingInvite) { invite in
                 TripInviteJoinView(invite: invite) { tripID in
                     joinedTripID = tripID
                     openJoinedTrip()
                 }
             }
-            .sheet(isPresented: $isCreatingTrip) {
-                TripActionsView()
+            .sheet(isPresented: $isCreatingTrip, onDismiss: {
+                openCreatedTrip()
+                presentPendingInvite()
+            }) {
+                TripActionsView { trip in
+                    didChooseLaunchTrip = true
+                    pendingCreatedTrip = trip
+                }
             }
-            .sheet(isPresented: $isShowingCalendar) {
+            .sheet(isPresented: $isShowingCalendar, onDismiss: presentPendingInvite) {
                 TripCalendarView(trips: sortedTrips) { tripID in
                     isShowingCalendar = false
                     tripPath.append(TripDestination(id: tripID))
                 }
             }
         }
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-            guard let url = activity.webpageURL, let invite = TripInviteLink(url: url) else { return }
-            didChooseLaunchTrip = true
-            isCreatingTrip = false
-            isShowingCalendar = false
-            inviteLink = invite
-        }
+        .onOpenURL(perform: openURL)
         .task(id: account.sharedTripStore?.userID) {
+            if pendingCreatedTrip?.organizerID != account.sharedTripStore?.userID {
+                pendingCreatedTrip = nil
+            }
+            if let preview = createdTripPreview, preview.organizerID != account.sharedTripStore?.userID {
+                tripPath.removeAll { $0.id == preview.previewID }
+                createdTripPreview = nil
+            }
             tripPath.removeAll { path in sharedFeed.trips.contains { $0.previewID == path.id } }
             sharedFeed.start(account.sharedTripStore)
             if account.sharedTripStore == nil && !trips.isEmpty {
@@ -175,6 +213,9 @@ struct ContentView: View {
         }
         .onChange(of: sharedFeed.trips.map(\.previewID)) { previous, current in
             let removed = Set(previous).subtracting(current)
+            if let preview = createdTripPreview, current.contains(preview.previewID) {
+                createdTripPreview = nil
+            }
             tripPath.removeAll { removed.contains($0.id) }
             openJoinedTrip()
         }
@@ -183,6 +224,35 @@ struct ContentView: View {
                 chooseLaunchTrip(from: sortedTrips)
             }
         }
+    }
+
+    private func returnHome() {
+        didChooseLaunchTrip = true
+        tripPath.removeAll()
+    }
+
+    private func openURL(_ url: URL) {
+        guard let invite = TripInviteLink(url: url) else {
+            account.handle(url)
+            return
+        }
+
+        didChooseLaunchTrip = true
+        guard inviteLink?.id != invite.id else { return }
+        pendingInviteLink = invite
+        if isCreatingTrip || isShowingCalendar || inviteLink != nil {
+            isCreatingTrip = false
+            isShowingCalendar = false
+            inviteLink = nil
+        } else {
+            presentPendingInvite()
+        }
+    }
+
+    private func presentPendingInvite() {
+        guard let pendingInviteLink else { return }
+        self.pendingInviteLink = nil
+        inviteLink = pendingInviteLink
     }
 
     private struct MemberNameSync: Equatable {
@@ -197,6 +267,15 @@ struct ContentView: View {
         return MemberNameSync(userID: store.userID, displayName: store.displayName, tripIDs: ids)
     }
 
+    private func openCreatedTrip() {
+        guard let trip = pendingCreatedTrip else { return }
+        pendingCreatedTrip = nil
+        if !sharedFeed.trips.contains(where: { $0.id == trip.id }) {
+            createdTripPreview = trip
+        }
+        tripPath = [TripDestination(id: trip.previewID, showsTripTabsTip: true)]
+    }
+
     private func openJoinedTrip() {
         guard let joinedTripID, let trip = sharedFeed.trips.first(where: { $0.id == joinedTripID }) else { return }
         tripPath = [TripDestination(id: trip.previewID)]
@@ -208,6 +287,31 @@ struct ContentView: View {
         didChooseLaunchTrip = true
         if tripPath.isEmpty, !isCreatingTrip, let nextTrip = trips.first(where: { $0.endDate >= today }) {
             tripPath = [TripDestination(id: nextTrip.id)]
+        }
+    }
+
+    private func upcomingTripContent(_ trip: SkiTrip, expanded: Bool, sharedMemberCount: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NavigationLink(value: TripDestination(id: trip.id)) {
+                tripPreview(trip, expanded: expanded, sharedMemberCount: sharedMemberCount)
+            }
+            tripRole(for: trip.id)
+            if let shared = sharedFeed.trips.first(where: { $0.previewID == trip.id }),
+               let store = account.sharedTripStore, shared.organizerID != store.userID {
+                TripHomeReminders(trip: shared, store: store)
+                    .id(store.userID)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func homeTripCover(_ trip: SkiTrip, height: CGFloat) -> some View {
+        if let shared = sharedFeed.trips.first(where: { $0.previewID == trip.id }),
+           let store = account.sharedTripStore {
+            SharedTripCoverView(trip: shared, store: store, height: height, fillsCard: true)
+        } else {
+            TripCoverView(resort: trip.resort, height: height, isBreckenridge: trip.isBreckenridge, fillsCard: true)
         }
     }
 
@@ -327,13 +431,13 @@ struct TripFormView: View {
                 Section("Trip Details") {
                     TextField("Trip name", text: $draft.name)
                     ResortField(resort: $draft.resort)
-                    Stepper(value: Binding(
+                    TripCountStepper(value: Binding(
                         get: { draft.capacity ?? 0 },
                         set: { draft.capacity = $0 == 0 ? nil : $0 }
-                    ), in: 0...Int.max) {
-                        LabeledContent("Trip Capacity") {
+                    ), minimum: 0, maximum: TripCountLimit.capacity) {
+                        LabeledContent("Max People") {
                             if let capacity = draft.capacity { Text(capacity, format: .number) }
-                            else { Text("No limit set") }
+                            else { Text("No limit") }
                         }
                     }
                 }
@@ -346,6 +450,7 @@ struct TripFormView: View {
 
                 Section("Notes") {
                     TextField("Meeting spot, lodging, or other details", text: $draft.notes, axis: .vertical)
+                        .keyboardDoneToolbar()
                 }
             }
             .peakPageBackground()

@@ -49,13 +49,13 @@ struct AvailableGearSection: View {
                 return onSave(revised)
             }
         }
-        .alert("Couldn’t Save Gear Claim", isPresented: $showSaveError) {
+        .alert("Couldn’t Update Gear Reservation", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
         }
     }
 
     private func offerRow(_ offer: TripGearOffer) -> some View {
-        let eligiblePeople = people.filter { $0.id != offer.offeredBy && canManage($0.id) }
+        let otherClaimants = people.filter { $0.id != trip.id && $0.id != offer.offeredBy && canManage($0.id) }
 
         return VStack(alignment: .leading, spacing: 6) {
             Label(offer.item, systemImage: "shippingbox")
@@ -79,26 +79,35 @@ struct AvailableGearSection: View {
                 Text("Claimed by \(personName(claimant))")
                     .font(.subheadline.weight(.medium))
                 if canManage(claimant) {
-                    Button("Release Claim") {
+                    Button("Return to Available Gear") {
                         updateClaim(for: offer.id, claimant: nil)
                     }
                     .buttonStyle(.borderless)
                 }
-            } else if eligiblePeople.isEmpty && access == nil {
-                Text("Add another participant to try claiming gear.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else if !eligiblePeople.isEmpty {
-                Menu("Claim Gear", systemImage: "hand.raised") {
-                    ForEach(eligiblePeople) { person in
-                        Button {
-                            updateClaim(for: offer.id, claimant: person.id)
-                        } label: {
-                            person.label
+            } else {
+                if offer.offeredBy != trip.id {
+                    Button("Claim Gear", systemImage: "hand.raised") {
+                        updateClaim(for: offer.id, claimant: trip.id)
+                    }
+                    .buttonStyle(.borderless)
+                } else if otherClaimants.isEmpty && access == nil {
+                    Text("Add another participant to try claiming gear.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                if !otherClaimants.isEmpty {
+                    Menu("Claim for Someone Else", systemImage: "person.badge.plus") {
+                        ForEach(otherClaimants) { person in
+                            Button {
+                                updateClaim(for: offer.id, claimant: person.id)
+                            } label: {
+                                person.label
+                            }
                         }
                     }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
             }
         }
         .padding(.vertical, 4)
@@ -115,6 +124,9 @@ struct AvailableGearSection: View {
     private func updateClaim(for id: UUID, claimant: UUID?) {
         var updated = offers
         guard let index = updated.firstIndex(where: { $0.id == id }) else { return }
+        if let claimant {
+            guard updated[index].claimedBy == nil, updated[index].offeredBy != claimant, canManage(claimant) else { return }
+        }
         updated[index].claimedBy = claimant
         showSaveError = !onSave(updated)
     }
@@ -160,6 +172,7 @@ private struct GearOfferForm: View {
             Form {
                 TextField("Gear name", text: $item)
                 TextField("Size or other details", text: $details, axis: .vertical)
+                    .keyboardDoneToolbar()
                 if existing == nil {
                     if people.count == 1, let person = people.first {
                         LabeledContent("Offered by") { person.label }

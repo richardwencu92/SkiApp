@@ -10,16 +10,7 @@ struct TripRentalCarView: View {
     @State private var showAssignmentError = false
 
     private var rentals: [TripRental] {
-        if let saved = trip.rentals {
-            return saved
-        }
-
-        // Reuse IDs so an edit opened on a sample replaces the same row on save.
-        var examples = [TripRental(id: trip.id, driver: "You", vehicleType: "SUV", seats: 4, hasAWD: true, hasSkiRack: true, isSample: true)]
-        if let participant = trip.participants?.first {
-            examples.append(TripRental(id: participant.id, driver: participant.name, vehicleType: "Minivan", seats: 6, hasSkiRack: true, isSample: true))
-        }
-        return examples
+        (trip.rentals ?? []).filter { !$0.isSample }
     }
 
     private var assignedPeople: Set<UUID> {
@@ -55,7 +46,8 @@ struct TripRentalCarView: View {
                             members: rental.passengerIDs ?? [],
                             assigned: assignedPeople,
                             capacity: rental.seats,
-                            joinTitle: isOwnCar ? "Add Passenger" : "Join Car",
+                            joinTitle: "Join Car",
+                            assignTitle: "Add Passenger",
                             leaveTitle: "Leave Car",
                             reservedSpots: 1
                         ) { passengers in
@@ -145,9 +137,6 @@ struct TripRentalCarView: View {
                 if rental.hasSkiRack {
                     Label("Ski rack", systemImage: "figure.skiing.downhill")
                 }
-                if rental.isSample {
-                    Text("Sample")
-                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -197,12 +186,22 @@ private struct TripRentalForm: View {
                         TextField("Driver", text: $draft.driver)
                     }
                     TextField("Vehicle type", text: $draft.vehicleType)
-                    Stepper("Total seats: \(draft.seats + 1)", value: $draft.seats, in: (draft.passengerIDs?.count ?? 0)...15)
+                    Toggle("AWD", isOn: $draft.hasAWD)
+                    TripCountStepper(
+                        value: $draft.seats,
+                        minimum: draft.passengerIDs?.count ?? 0,
+                        maximum: TripCountLimit.passengerSeats
+                    ) {
+                        Text("Total seats: \(draft.seats + 1)")
+                    }
                 }
                 TripCostField(cost: $cost, locale: locale, isRequired: isNew)
                 Section("Equipment") {
-                    Toggle("AWD", isOn: $draft.hasAWD)
                     Toggle("Ski rack", isOn: $draft.hasSkiRack)
+                    Toggle("Snow Chains", isOn: Binding(
+                        get: { draft.hasSnowChains ?? false },
+                        set: { draft.hasSnowChains = $0 }
+                    ))
                 }
                 if !isNew {
                     Button("Remove Rental Car", role: .destructive) { finish(with: nil) }

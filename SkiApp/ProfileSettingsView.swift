@@ -95,13 +95,30 @@ struct HomeProfileSummary: View {
     }
 }
 
-private struct ProfileAvatar: View {
+struct ProfileAvatar: View {
     let photoData: Data
+    var size: CGFloat = 64
+    var name: String? = nil
+
+    private var initials: String {
+        (name ?? "").split(whereSeparator: \.isWhitespace)
+            .prefix(2)
+            .compactMap(\.first)
+            .map(String.init)
+            .joined()
+            .uppercased()
+    }
 
     var body: some View {
         Group {
             if let photo = UIImage(data: photoData) {
                 Image(uiImage: photo).resizable().scaledToFill()
+            } else if !initials.isEmpty {
+                Text(verbatim: initials)
+                    .font(.system(size: size * 0.36, weight: .semibold))
+                    .foregroundStyle(PeakTheme.accent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(PeakTheme.highlight)
             } else {
                 Image(systemName: "person.crop.circle.fill")
                     .resizable()
@@ -109,9 +126,9 @@ private struct ProfileAvatar: View {
                     .foregroundStyle(PeakTheme.accent)
             }
         }
-        .frame(width: 64, height: 64)
+        .frame(width: size, height: size)
         .clipShape(Circle())
-        .accessibilityLabel("Profile Photo")
+        .accessibilityLabel(name.map { Text(verbatim: $0) } ?? Text("Profile Photo"))
     }
 }
 
@@ -128,10 +145,16 @@ struct ProfileSettingsView: View {
     @State private var showPhotoError = false
 
     @AppStorage("appLanguage") private var language = "en"
+    @AppStorage(FirstRunTip.Topic.profile.storageKey) private var dismissedProfileTip = false
 
     var body: some View {
         NavigationStack {
             Form {
+                if !dismissedProfileTip {
+                    FirstRunTip(.profile)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
                 Section("Profile") {
                     HStack(spacing: 16) {
                         ProfileAvatar(photoData: profilePhoto)

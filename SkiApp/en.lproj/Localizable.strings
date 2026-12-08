@@ -89,10 +89,10 @@
 "Remove Rental Car" = "Remove Rental Car";
 "Edit Rental Car" = "Edit Rental Car";
 "Couldn’t Save Rental Cars" = "Couldn’t Save Rental Cars";
-"Property" = "Property";
-"Stay" = "Stay";
+"Lodging Details" = "Lodging Details";
+"Stay Dates" = "Stay Dates";
 "Check-in" = "Check-in";
-"Checkout" = "Checkout";
+"Check-out" = "Check-out";
 "No lodging added" = "No lodging added";
 "Add Lodging" = "Add Lodging";
 "Edit Lodging" = "Edit Lodging";
@@ -127,10 +127,10 @@
 "Offer Gear" = "Offer Gear";
 "Available Gear" = "Available Gear";
 "Offers and claims are saved on this device." = "Offers and claims are saved on this device.";
-"Couldn’t Save Gear Claim" = "Couldn’t Save Gear Claim";
+"Couldn’t Update Gear Reservation" = "Couldn’t Update Gear Reservation";
 "Offered by %@" = "Offered by %@";
 "Claimed by %@" = "Claimed by %@";
-"Release Claim" = "Release Claim";
+"Return to Available Gear" = "Return to Available Gear";
 "Add another participant to try claiming gear." = "Add another participant to try claiming gear.";
 "Claim Gear" = "Claim Gear";
 "Unknown participant" = "Unknown participant";
@@ -141,7 +141,7 @@
 "No rooms added yet." = "No rooms added yet.";
 "Add Room" = "Add Room";
 "Rooms" = "Rooms";
-"Couldn’t Save Room Claim" = "Couldn’t Save Room Claim";
+"Couldn’t Update Room Assignment" = "Couldn’t Update Room Assignment";
 "Beds: %lld" = "Beds: %lld";
 "Room name" = "Room name";
 "Couldn’t Save Room" = "Couldn’t Save Room";
@@ -150,7 +150,7 @@
 "Leave Room" = "Leave Room";
 "Join Car" = "Join Car";
 "Leave Car" = "Leave Car";
-"%lld of %lld spots filled" = "%lld of %lld spots filled";
+"%lld of %lld spots taken" = "%lld of %lld spots taken";
 "Profile Photo" = "Profile Photo";
 "Add Profile Photo" = "Add Profile Photo";
 "Change Profile Photo" = "Change Profile Photo";
@@ -173,13 +173,14 @@
 "No trips on this date." = "No trips on this date.";
 "Cost" = "Cost";
 "Total Cost (USD)" = "Total Cost (USD)";
-"Enter a nonnegative amount with up to two decimal places." = "Enter a nonnegative amount with up to two decimal places.";
+"Enter $0 or more, with up to two decimal places." = "Enter $0 or more, with up to two decimal places.";
 "No costs entered yet." = "No costs entered yet.";
+"Cost will be calculated from car, lodging, gear rentals, and lift tickets." = "Cost will be calculated from car, lodging, gear rentals, and lift tickets.";
 "Total Cost" = "Total Cost";
 "Per Person" = "Per Person";
 "Cost Split" = "Cost Split";
 "Split evenly across the organizer and all participants (%lld total)." = "Split evenly across the organizer and all participants (%lld total).";
-"Only entered costs are included." = "Only entered costs are included.";
+"The estimate only includes costs entered so far." = "The estimate only includes costs entered so far.";
 "Preview Participant Costs" = "Preview Participant Costs";
 "Participant Cost Preview" = "Participant Cost Preview";
 "Your Share" = "Your Share";
@@ -195,7 +196,7 @@
 "Snow" = "Snow";
 "Storm" = "Storm";
 "Parking Spots" = "Parking Spots";
-"%lld of %lld left" = "%lld of %lld left";
+"%lld of %lld available" = "%lld of %lld available";
 "Extra parking needed for %lld vehicles." = "Extra parking needed for %lld vehicles.";
 "Enter a whole number of parking spots." = "Enter a whole number of parking spots.";
 "Shared Trips" = "Shared Trips";
@@ -204,14 +205,14 @@
 "Join With a Code" = "Join With a Code";
 "Try Again" = "Try Again";
 "No shared trips yet." = "No shared trips yet.";
-"Invite by Google Email" = "Invite by Google Email";
+"Invite by Email" = "Invite by Email";
 "Share Invite Code" = "Share Invite Code";
 "Invite Code" = "Invite Code";
-"Google Email" = "Google Email";
-"The code only works for this Google account and expires after six days." = "The code only works for this Google account and expires after six days.";
+"Google account email" = "Google account email";
+"They’ll need to sign in with this Google account. The invite expires in six days." = "They’ll need to sign in with this Google account. The invite expires in six days.";
 "Join Trip" = "Join Trip";
 "Create Invite Code" = "Create Invite Code";
-"Enter a valid Google email address." = "Enter a valid Google email address.";
+"Enter the email address they use to sign in with Google." = "Enter the email address they use to sign in with Google.";
 "Delete Trip" = "Delete Trip";
 "Delete Trip?" = "Delete Trip?";
 "This removes the trip and its details from this device." = "This removes the trip and its details from this device.";
@@ -230,8 +231,8 @@
 "Text messaging is unavailable on this device. You can still copy or share the invite code." = "Text messaging is unavailable on this device. You can still copy or share the invite code.";
 "Couldn’t open an email draft. You can still copy or share the invite code." = "Couldn’t open an email draft. You can still copy or share the invite code.";
 "Peak Plans invite: %@" = "Peak Plans invite: %@";
-"Trip Capacity" = "Trip Capacity";
-"No limit set" = "No limit set";
+"Max People" = "Max People";
+"No limit" = "No limit";
 "Optional" = "Optional";
 "Create Trip" = "Create Trip";
 "Join or Create a Trip" = "Join or Create a Trip";
@@ -302,16 +303,16 @@
 
 "Estimated Cost" = "Estimated Cost";
 "Estimated Total (USD)" = "Estimated Total (USD)";
-"Capacity not set" = "Capacity not set";
+"Set Max People to estimate" = "Set Max People to estimate";
 "Finalize Costs" = "Finalize Costs";
 "Update Finalized Costs" = "Update Finalized Costs";
 "Finalized Cost" = "Finalized Cost";
-"Split across %lld trip members at finalization." = "Split across %lld trip members at finalization.";
-"Estimate based on trip capacity (%lld people)." = "Estimate based on trip capacity (%lld people).";
+"Shared costs were split among the %lld people in the trip when costs were finalized." = "Shared costs were split among the %lld people in the trip when costs were finalized.";
+"Estimated share assumes a full trip (%lld people)." = "Estimated share assumes a full trip (%lld people).";
 "Estimated Total" = "Estimated Total";
 "Estimated Per Person" = "Estimated Per Person";
 "Finalize Costs?" = "Finalize Costs?";
-"Save the current costs and split them across everyone currently in the trip, including the organizer." = "Save the current costs and split them across everyone currently in the trip, including the organizer.";
+"Save the car and lodging costs and split them among everyone currently in the trip, including the host." = "Save the car and lodging costs and split them among everyone currently in the trip, including the host.";
 "Couldn’t Finalize Costs" = "Couldn’t Finalize Costs";
 
 "Other Airline" = "Other Airline";
@@ -319,12 +320,12 @@
 "Airline name" = "Airline name";
 "Select Time" = "Select Time";
 
-"Check-in and Checkout" = "Check-in and Checkout";
+"Check-in and Check-out" = "Check-in and Check-out";
 
 "Lift Tickets" = "Lift Tickets";
 "Day Pass" = "Day Pass";
 "Rent" = "Rent";
-"Trip Capacity (Required)" = "Trip Capacity (Required)";
+"Max People (Required)" = "Max People (Required)";
 
 "Join %@ in Peak Plans:\n%@\n\nInvite code: %@" = "Join %@ in Peak Plans:\n%@\n\nInvite code: %@";
 "Sign in with Google to accept this trip invite." = "Sign in with Google to accept this trip invite.";
@@ -337,7 +338,7 @@
 "Invite expired" = "Invite expired";
 "Ask the organizer for a new invite." = "Ask the organizer for a new invite.";
 "Trip is full" = "Trip is full";
-"Ask the organizer if they can make room and try again." = "Ask the organizer if they can make room and try again.";
+"Ask the host if they can raise the limit." = "Ask the host if they can raise the limit.";
 "Invite unavailable" = "Invite unavailable";
 "Check your Google account" = "Check your Google account";
 "Couldn’t Join Trip" = "Couldn’t Join Trip";
@@ -359,3 +360,20 @@
 "Seat counts include the driver." = "Seat counts include the driver.";
 "Total seats: %lld" = "Total seats: %lld";
 "Estimated Cost (Required)" = "Estimated Cost (Required)";
+
+"Not yet available" = "Not yet available";
+
+"Blackout dates during this trip" = "Blackout dates during this trip";
+"No listed blackout dates during this trip" = "No listed blackout dates during this trip";
+"No blackout calendar available for these dates" = "No blackout calendar available for these dates";
+"Official blackout dates" = "Official blackout dates";
+"No pass blackout dates available for this resort." = "No pass blackout dates available for this resort.";
+"Dates apply to Ikon Base Pass. Check your exact pass for access." = "Dates apply to Ikon Base Pass. Check your exact pass for access.";
+"Includes Stevens Pass Select daytime restrictions and Restricted Epic Day Pass dates." = "Includes Stevens Pass Select daytime restrictions and Restricted Epic Day Pass dates.";
+"Includes Tahoe Value Pass Saturdays. Epic restrictions vary by pass." = "Includes Tahoe Value Pass Saturdays. Epic restrictions vary by pass.";
+"Epic restrictions vary by pass. Check your exact pass for access." = "Epic restrictions vary by pass. Check your exact pass for access.";
+"Reset to Estimated Price" = "Reset to Estimated Price";
+"Adult weekday estimate from OnTheSnow" = "Adult weekday estimate from OnTheSnow";
+"No resort estimate available. Using $150 per ski day." = "No resort estimate available. Using $150 per ski day.";
+"Include yourself and everyone who can join. The estimate uses this number to split shared costs." = "Include yourself and everyone who can join. The estimate uses this number to split shared costs.";
+"Choose a number" = "Choose a number";

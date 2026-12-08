@@ -34,11 +34,14 @@ private struct ResortPicker: View {
 
     var body: some View {
         List {
-            resortSection("Epic Pass", resorts: ResortCatalog.epic)
-            resortSection("Ikon Pass", resorts: ResortCatalog.ikon)
+            ForEach(USResortRegion.allCases) { region in
+                resortSection(region)
+            }
             Section {
                 Button("Enter resort manually") {
-                    let isListed = (ResortCatalog.epic + ResortCatalog.ikon).contains { $0.name == selection }
+                    let isListed = ResortCatalog.usResorts.values.contains { resorts in
+                        resorts.contains { $0.name == selection }
+                    }
                     customName = isListed ? "" : selection
                     showingCustomEntry = true
                 }
@@ -50,6 +53,7 @@ private struct ResortPicker: View {
         .searchable(text: $search, prompt: "Search resorts")
         .alert("Enter resort manually", isPresented: $showingCustomEntry) {
             TextField("Resort name", text: $customName)
+                .submitLabel(.done)
             Button("Cancel", role: .cancel) {}
             Button("Done") {
                 select(trimmedCustomName)
@@ -59,14 +63,15 @@ private struct ResortPicker: View {
     }
 
     @ViewBuilder
-    private func resortSection(_ title: LocalizedStringKey, resorts: [ListedSkiResort]) -> some View {
+    private func resortSection(_ region: USResortRegion) -> some View {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = resorts.filter {
+        let matches = ResortCatalog.usResorts[region, default: []].filter {
             query.isEmpty || $0.name.localizedStandardContains(query) || $0.region.localizedStandardContains(query) ||
-                $0.aliases.contains { $0.localizedStandardContains(query) }
+                $0.aliases.contains { $0.localizedStandardContains(query) } ||
+                (ResortCatalog.passNetwork(for: $0)?.label.localizedStandardContains(query) ?? false)
         }
         if !matches.isEmpty {
-            Section(title) {
+            Section(LocalizedStringKey(region.rawValue)) {
                 ForEach(matches) { resort in
                     Button {
                         select(resort.name)
@@ -80,6 +85,13 @@ private struct ResortPicker: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if let pass = ResortCatalog.passNetwork(for: resort) {
+                                Text(pass.label)
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.thinMaterial, in: Capsule())
+                            }
                             if resort.name == selection {
                                 Image(systemName: "checkmark")
                                     .accessibilityHidden(true)
@@ -103,10 +115,27 @@ struct ResortDetailRows: View {
     @State private var resolvedRegion: String?
 
     var body: some View {
-        Label {
-            Text((ResortCatalog.region(for: resort) ?? resolvedRegion).map { "\(resort), \($0)" } ?? resort)
-        } icon: {
-            Image(systemName: "mountain.2")
+        let region = ResortCatalog.region(for: resort) ?? resolvedRegion
+        let officialMap = ResortCatalog.trailMap(for: resort)
+
+        HStack {
+            Label {
+                Text(region.map { "\(resort), \($0)" } ?? resort)
+            } icon: {
+                Image(systemName: "mountain.2")
+            }
+
+            Spacer(minLength: 8)
+
+            if let url = officialMap ?? trailMapSearchURL {
+                Link(destination: url) {
+                    Label(officialMap == nil ? "Find Trail Map" : "Trail Map", systemImage: "map")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+            }
         }
         .task(id: resort) {
             resolvedRegion = nil
@@ -115,19 +144,8 @@ struct ResortDetailRows: View {
                   !Task.isCancelled else { return }
             resolvedRegion = match.placemark.administrativeArea
         }
-
-        if let url = ResortCatalog.trailMap(for: resort) {
-            Link(destination: url) {
-                Label("Trail Map", systemImage: "map")
-            }
-        } else {
-            if let url = trailMapSearchURL {
-                Link(destination: url) {
-                    Label("Find Trail Map", systemImage: "map")
-                }
-            }
-        }
     }
+
     private var trailMapSearchURL: URL? {
         var search = URLComponents()
         search.scheme = "https"

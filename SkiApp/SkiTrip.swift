@@ -27,9 +27,15 @@ struct SkiTrip: Codable, Identifiable {
     }
 
     func dateLabel(locale: Locale = .current) -> String {
-        let start = startDate.formatted(.dateTime.month(.abbreviated).day().year().locale(locale))
-        let end = endDate.formatted(.dateTime.month(.abbreviated).day().year().locale(locale))
-        return Calendar.current.isDate(startDate, inSameDayAs: endDate) ? start : "\(start) – \(end)"
+        Self.dateLabel(from: startDate, to: endDate, locale: locale)
+    }
+
+    static func dateLabel(from start: Date, to end: Date, locale: Locale) -> String {
+        let format = Date.FormatStyle.dateTime.month(.abbreviated).day().year().locale(locale)
+        if Calendar.current.isDate(start, inSameDayAs: end) {
+            return start.formatted(format)
+        }
+        return "\(start.formatted(format)) – \(end.formatted(format))"
     }
 
     var invitation: String {
@@ -112,6 +118,7 @@ struct TripRental: Codable, Identifiable {
     var seats: Int
     var hasAWD = false
     var hasSkiRack = false
+    var hasSnowChains: Bool? = nil
     var isSample = false
     var passengerIDs: [UUID]?
     var costCents: Int64?
@@ -129,11 +136,23 @@ struct TripLodging: Codable {
 }
 
 struct TripRoom: Codable, Identifiable {
+    struct BedCounts: Codable, Equatable {
+        var full = 0
+        var queen = 0
+        var king = 0
+
+        var total: Int { full + queen + king }
+        var sleepingSpots: Int { full + 2 * (queen + king) }
+    }
+
     var id = UUID()
     var name: String
-    var beds: Int
+    private(set) var beds: Int
+    private(set) var bedCounts: BedCounts?
     private var claimedBy: UUID?
     private var occupantIDs: [UUID]?
+
+    var sleepingSpots: Int { bedCounts?.sleepingSpots ?? beds }
 
     var occupants: [UUID] {
         get { occupantIDs ?? claimedBy.map { [$0] } ?? [] }
@@ -143,9 +162,16 @@ struct TripRoom: Codable, Identifiable {
         }
     }
 
-    init(name: String, beds: Int) {
+    init(name: String, bedCounts: BedCounts) {
         self.name = name
-        self.beds = beds
+        // Keep the total readable by existing builds.
+        self.beds = bedCounts.total
+        self.bedCounts = bedCounts
+    }
+
+    mutating func updateBedCounts(_ counts: BedCounts) {
+        beds = counts.total
+        bedCounts = counts
     }
 }
 

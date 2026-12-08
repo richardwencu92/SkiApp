@@ -7,6 +7,7 @@ struct TripCoverView: View {
     var stockResort: String?
     var uploadedImage: UIImage?
     var usesResortPhoto = true
+    var fillsCard = false
 
     private struct ResortPhoto: Decodable {
         let imageURL: URL
@@ -28,8 +29,7 @@ struct TripCoverView: View {
         } else if !usesResortPhoto {
             placeholder
         } else if stockResort == nil, isBreckenridge, let photo = UIImage(named: "Breckenridge.jpg") {
-            VStack(alignment: .leading, spacing: 5) {
-                cover(Image(uiImage: photo), label: Text(resort))
+            creditedCover(Image(uiImage: photo), label: Text(resort)) {
                 credits(
                     author: "Jasen Miller",
                     source: URL(string: "https://commons.wikimedia.org/wiki/File:Breckenridge_Ski_Resort_from_town.jpg")!,
@@ -40,8 +40,7 @@ struct TripCoverView: View {
         } else if let photo = Self.photos[stockResort ?? resort] {
             AsyncImage(url: photo.imageURL) { phase in
                 if let image = phase.image {
-                    VStack(alignment: .leading, spacing: 5) {
-                        cover(image, label: Text(stockResort ?? resort))
+                    creditedCover(image, label: Text(stockResort ?? resort)) {
                         credits(author: photo.author, source: photo.sourceURL, license: photo.license, licenseURL: photo.licenseURL)
                     }
                 } else {
@@ -50,6 +49,25 @@ struct TripCoverView: View {
             }
         } else {
             placeholder
+        }
+    }
+
+    @ViewBuilder
+    private func creditedCover(_ image: Image, label: Text, @ViewBuilder attribution: () -> some View) -> some View {
+        if fillsCard {
+            cover(image, label: label)
+                .overlay(alignment: .topLeading) {
+                    attribution()
+                        .foregroundStyle(.white)
+                        .padding(6)
+                        .background(.black.opacity(0.75), in: .rect(cornerRadius: 6))
+                        .padding(8)
+                }
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                cover(image, label: label)
+                attribution()
+            }
         }
     }
 
@@ -62,7 +80,7 @@ struct TripCoverView: View {
                 .accessibilityLabel(label)
         }
         .frame(height: height)
-        .clipShape(.rect(cornerRadius: 20))
+        .clipShape(.rect(cornerRadius: fillsCard ? 0 : 20))
     }
 
     private func credits(author: String, source: URL, license: String, licenseURL: URL) -> some View {
@@ -76,19 +94,40 @@ struct TripCoverView: View {
     }
 
     private var placeholder: some View {
-        Image(systemName: "mountain.2.fill")
-            .font(.system(size: 60, weight: .light))
-            .foregroundStyle(PeakTheme.accent.opacity(0.8))
-            .frame(maxWidth: .infinity)
+        AlpineCoverBackdrop()
             .frame(height: height)
-            .background {
-                LinearGradient(
-                    colors: [PeakTheme.accent.opacity(0.23), PeakTheme.highlight],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-            .clipShape(.rect(cornerRadius: 20))
+            .clipShape(.rect(cornerRadius: fillsCard ? 0 : 20))
             .accessibilityHidden(true)
+    }
+}
+
+struct AlpineCoverBackdrop: View {
+    var body: some View {
+        GeometryReader { geometry in
+            let size = min(geometry.size.height, geometry.size.width) * 0.42
+            ZStack {
+                LinearGradient(colors: [PeakTheme.highlight, PeakTheme.forestSurface],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+
+                Image(systemName: "mountain.2.fill")
+                    .font(.system(size: size, weight: .light))
+                    .foregroundStyle(PeakTheme.accent.opacity(0.6))
+                    .offset(y: -size * 0.14)
+
+                HStack(alignment: .bottom, spacing: 5) {
+                    pine(size: size * 0.3)
+                    pine(size: size * 0.43)
+                    pine(size: size * 0.34)
+                }
+                .offset(x: size * 0.48, y: size * 0.32)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func pine(size: CGFloat) -> some View {
+        Image(systemName: "tree.fill")
+            .font(.system(size: size, weight: .medium))
+            .foregroundStyle(PeakTheme.pine)
     }
 }

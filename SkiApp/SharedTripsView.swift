@@ -5,6 +5,7 @@ import SwiftUI
 import UIKit
 
 struct TripActionsView: View {
+    let onCreated: (SharedTrip) -> Void
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var account: GoogleAccount
     @State private var action: Action?
@@ -30,7 +31,10 @@ struct TripActionsView: View {
                     case .join:
                         TripCodeForm(store: store, onJoined: { _ in completed = true })
                     case .create:
-                        SharedTripForm(store: store, onCreated: { _ in completed = true })
+                        SharedTripForm(store: store) { trip in
+                            completed = true
+                            onCreated(trip)
+                        }
                     }
                 } else {
                     signInPrompt(for: action)
@@ -144,12 +148,20 @@ struct SharedTripDetail: View {
     @State private var finalizingCosts = false
     @State private var finalizationError = false
     @State private var planningError = false
+    @AppStorage("profilePhoto") private var profilePhoto = Data()
     @AppStorage("profileSkiingLevel") private var skiingLevel: String?
     @AppStorage("profileSnowboardingLevel") private var snowboardingLevel: String?
 
-    init(trip: SharedTrip, store: SharedTripStore, initialSection: TripSection = .event) {
+    private var personalSkiCosts: PersonalSkiCosts
+    private let showsTripTabsTip: Bool
+    @AppStorage(FirstRunTip.Topic.tripTabs.storageKey) private var dismissedTripTabs = false
+
+    init(trip: SharedTrip, store: SharedTripStore, initialSection: TripSection = .event,
+         showsTripTabsTip: Bool = false) {
         self.trip = trip
         self.store = store
+        self.showsTripTabsTip = showsTripTabsTip
+        personalSkiCosts = PersonalSkiCosts(checklistKey: "\(trip.id).\(store.userID)")
         _selectedSection = State(initialValue: initialSection)
     }
 
@@ -189,7 +201,18 @@ struct SharedTripDetail: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            TripSectionSelector(selectedSection: $selectedSection)
+            VStack(spacing: 6) {
+                if showsTripTabsTip && !dismissedTripTabs {
+                    FirstRunTip(.tripTabs)
+                        .padding(.horizontal, 16)
+                }
+                TripSectionSelector(selectedSection: $selectedSection)
+            }
+        }
+        .onAppear { AppTelemetry.tripTabOpened(selectedSection) }
+        .onChange(of: selectedSection) {
+            AppTelemetry.tripTabOpened(selectedSection)
+            if showsTripTabsTip { dismissedTripTabs = true }
         }
         .sheet(isPresented: $isEditing) { SharedTripForm(store: store, trip: trip) }
         .sheet(isPresented: $isInviting) { TripCodeForm(store: store, trip: trip) }
@@ -232,7 +255,7 @@ struct SharedTripDetail: View {
             Button("Finalize Costs") { Task { await finalizeCosts() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Save the current costs and split them across everyone currently in the trip, including the organizer.")
+            Text("Save the car and lodging costs and split them among everyone currently in the trip, including the host.")
         }
         .alert("Couldn’t Finalize Costs", isPresented: $finalizationError) {
             Button("OK", role: .cancel) {}
@@ -320,42 +343,79 @@ struct SharedTripDetail: View {
         .environment(\.sharedPlanningAccess, access)
     }
 
+    @ViewBuilder
+    private var goingAvatars: some View {
+        let going = members.filter { $0.status == .going }
+        if !going.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(going) { member in
+                        let isCurrentUser = member.id == store.userID
+                        ProfileAvatar(
+                            photoData: isCurrentUser ? profilePhoto : Data(),
+                            size: 32,
+                            name: isCurrentUser ? store.displayName : member.name
+                        )
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+            }
+            .scrollIndicators(.hidden)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Going")
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+    }
+
     private var eventPage: some View {
         List {
             Section {
                 SharedTripCoverView(trip: trip, store: store)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                goingAvatars
             }
 
-            Section("Trip Details") {
+            Section {
                 ResortDetailRows(resort: trip.resort)
-                LabeledContent("Start") { Text(trip.startDate, format: .dateTime.month().day().year()) }
-                LabeledContent("End") { Text(trip.endDate, format: .dateTime.month().day().year()) }
-                LabeledContent("Trip Capacity") {
+                Label {
+                    Text(trip.preview.dateLabel(locale: locale))
+                } icon: {
+                    Image(systemName: "calendar")
+                }
+                LabeledContent("Max People") {
                     if let capacity = trip.capacity {
                         Text(capacity, format: .number)
                     } else {
-                        Text("No limit set")
+                        Text("No limit")
                     }
+                }
+                if planningLoaded || trip.finalizedCosts != nil {
+                    let enteredCosts = [planning.lodging?.costCents] + planning.rentals.map(\.costCents)
+                    TripCostSummary(
+                        costs: trip.finalizedCosts?.costs ?? enteredCosts,
+                        capacity: trip.capacity,
+                        finalizedCount: trip.finalizedCosts?.participantCount,
+                        canFinalize: isOrganizer && !finalizingCosts && !savingPlanning && enteredCosts.contains { $0 != nil },
+                        onFinalize: { confirmingFinalization = true },
+                        personalSkiCost: personalSkiCosts.estimate(days: PersonalSkiCosts.skiDays(
+                            from: trip.startDate, to: trip.endDate
+                        ), resort: trip.resort),
+                        showsSection: false,
+                        emptyMessage: "Cost will be calculated from car, lodging, gear rentals, and lift tickets."
+                    )
+                    .environment(\.sharedPlanningAccess, SharedPlanningAccess(
+                        isOrganizer: isOrganizer, ownedRentalIDs: [], displayName: store.displayName
+                    ))
                 }
                 if !trip.notes.isEmpty { Text(trip.notes) }
             }
 
-            ResortSnowForecastView(resort: trip.resort)
-                .id(trip.resort)
-
-            if planningLoaded || trip.finalizedCosts != nil {
-                let enteredCosts = [planning.lodging?.costCents] + planning.rentals.map(\.costCents)
-                TripCostSummary(
-                    costs: trip.finalizedCosts?.costs ?? enteredCosts,
-                    capacity: trip.capacity,
-                    finalizedCount: trip.finalizedCosts?.participantCount,
-                    canFinalize: isOrganizer && !finalizingCosts && !savingPlanning && enteredCosts.contains { $0 != nil },
-                    onFinalize: { confirmingFinalization = true }
-                )
-                .environment(\.sharedPlanningAccess, SharedPlanningAccess(
-                    isOrganizer: isOrganizer, ownedRentalIDs: [], displayName: store.displayName
-                ))
-            }
+            ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
 
             Section("Participants") {
                 ForEach(members) { member in
@@ -372,7 +432,7 @@ struct SharedTripDetail: View {
                                 }
                             }
                         } else {
-                            Text(LocalizedStringKey(member.id == trip.organizerID ? "Organizer" : member.status.title))
+                            Text(LocalizedStringKey(member.id == trip.organizerID ? "Host" : member.status.title))
                         }
                     } label: {
                         ParticipantSportBadge(
@@ -386,7 +446,7 @@ struct SharedTripDetail: View {
                 }
 
                 if isOrganizer {
-                    Button("Invite by Google Email", systemImage: "envelope") { isInviting = true }
+                    Button("Invite by Email", systemImage: "envelope") { isInviting = true }
                         .disabled(creatingTextInvite)
                     Button("Invite by Text", systemImage: "message") {
                         Task { await createTextInvite() }
@@ -496,6 +556,7 @@ struct SharedTripDetail: View {
                 try await store.savePlanning(updated, tripID: trip.id)
                 if updated.revision >= planning.revision { planning = updated }
             } catch {
+                AppTelemetry.recordFailure(.saveTripPlans, error: error)
                 planningError = true
             }
         }
@@ -511,6 +572,7 @@ private struct SharedTripForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: SharedTrip
     @State private var coverEdit: TripCoverEdit?
+    @AppStorage(FirstRunTip.Topic.createTrip.storageKey) private var dismissedCreateTip = false
     @State private var saving = false
     @State private var error: String?
 
@@ -543,30 +605,40 @@ private struct SharedTripForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                if isNew && !dismissedCreateTip {
+                    FirstRunTip(.createTrip)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
                 TripCoverField(trip: draft, store: store, isNew: isNew, edit: $coverEdit)
 
                 TextField("Trip name", text: $draft.name)
                 ResortField(resort: $draft.resort)
-                Stepper(value: capacity, in: 0...Int.max) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(isNew ? "Trip Capacity (Required)" : "Trip Capacity")
-                        Group {
-                            if let capacity = draft.capacity {
-                                Text(capacity, format: .number)
-                            } else {
-                                Text(isNew ? "Not set" : "No limit set")
+                Section {
+                    TripCountStepper(value: capacity, minimum: 0, maximum: TripCountLimit.capacity) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(isNew ? "Max People (Required)" : "Max People")
+                            Group {
+                                if let capacity = draft.capacity {
+                                    Text(capacity, format: .number)
+                                } else {
+                                    Text(isNew ? "Choose a number" : "No limit")
+                                }
                             }
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                         }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
                     }
+                } footer: {
+                    Text("Include yourself and everyone who can join. The estimate uses this number to split shared costs.")
                 }
                 TripDateRangeField(start: $draft.startDate, end: $draft.endDate)
                 TextField("Notes", text: $draft.notes, axis: .vertical)
+                    .keyboardDoneToolbar()
                 if let error { Text(error).foregroundStyle(.secondary) }
             }
             .peakPageBackground()
-            .navigationTitle(isNew ? Text("Create Shared Trip") : Text("Edit Trip"))
+            .navigationTitle(isNew ? Text("Create Trip") : Text("Edit Trip"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -574,7 +646,7 @@ private struct SharedTripForm: View {
                         .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
+                    Button(isNew ? "Create Trip" : "Save") { Task { await save() } }
                         .disabled(!canSave)
                 }
             }
@@ -591,13 +663,16 @@ private struct SharedTripForm: View {
         trip.resort = trip.resort.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             if isNew {
-                try await store.create(trip, coverEdit: coverEdit)
-                onCreated(trip)
+                let createdTrip = try await store.create(trip, coverEdit: coverEdit)
+                AppTelemetry.tripCreated()
+                dismissedCreateTip = true
+                onCreated(createdTrip)
             } else {
                 try await store.update(trip, coverEdit: coverEdit)
             }
             dismiss()
         } catch {
+            if isNew { AppTelemetry.recordFailure(.createTrip, error: error) }
             self.error = error.localizedDescription
         }
     }
@@ -605,14 +680,14 @@ private struct SharedTripForm: View {
 
 private struct TripCodeForm: View {
     let store: SharedTripStore
-    var trip: SharedTrip?
-    var initialCode = ""
-    var onJoined: (String) -> Void = { _ in }
+    let trip: SharedTrip?
+    let initialCode: String
+    let onJoined: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
-    @State private var input = ""
+    @State private var input: String
     @State private var createdCode: String?
     @State private var copiedCode = false
     @State private var textDraft: InviteTextDraft?
@@ -620,6 +695,15 @@ private struct TripCodeForm: View {
     @State private var working = false
     @State private var error: String?
     @State private var joinNotice: JoinNotice?
+
+    init(store: SharedTripStore, trip: SharedTrip? = nil, initialCode: String = "",
+         onJoined: @escaping (String) -> Void = { _ in }) {
+        self.store = store
+        self.trip = trip
+        self.initialCode = initialCode
+        self.onJoined = onJoined
+        _input = State(initialValue: trip == nil ? initialCode : "")
+    }
 
     private struct JoinNotice {
         let title: LocalizedStringKey
@@ -658,24 +742,33 @@ private struct TripCodeForm: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     } else {
-                        TextField("Google Email", text: $input)
+                        TextField("Google account email", text: $input)
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        Text("The code only works for this Google account and expires after six days.")
+                        Text("They’ll need to sign in with this Google account. The invite expires in six days.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Button(trip == nil ? "Join Trip" : "Create Invite Code") {
-                        Task { await submit() }
+                    if trip == nil {
+                        SkiJoinSlider(isJoining: working) {
+                            Task { await submit() }
+                        }
+                        .disabled(cannotSubmit)
+                    } else {
+                        Button("Create Invite Code") {
+                            Task { await submit() }
+                        }
+                        .disabled(cannotSubmit)
                     }
-                    .disabled(working || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if let error { Text(error).foregroundStyle(.secondary) }
             }
             .peakPageBackground()
-            .navigationTitle(trip == nil ? Text("Join With a Code") : Text("Invite by Google Email"))
+            .navigationTitle(trip == nil
+                ? Text(initialCode.isEmpty ? "Join With a Code" : "Join Trip")
+                : Text("Invite by Email"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -709,11 +802,12 @@ private struct TripCodeForm: View {
             } message: { notice in
                 Text(notice.message)
             }
-            .onAppear {
-                if trip == nil && input.isEmpty { input = initialCode }
-            }
             .interactiveDismissDisabled(working)
         }
+    }
+
+    private var cannotSubmit: Bool {
+        working || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func inviteMessage(trip: SharedTrip, code: String) -> String {
@@ -742,6 +836,7 @@ private struct TripCodeForm: View {
     }
 
     private func submit() async {
+        guard !cannotSubmit else { return }
         working = true
         error = nil
         defer { working = false }
@@ -749,12 +844,13 @@ private struct TripCodeForm: View {
         do {
             if let trip {
                 guard value.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil else {
-                    error = String(localized: LocalizedStringResource("Enter a valid Google email address.", locale: locale))
+                    error = String(localized: LocalizedStringResource("Enter the email address they use to sign in with Google.", locale: locale))
                     return
                 }
                 createdCode = try await store.invite(email: value, tripID: trip.id)
             } else {
                 let result = try await store.join(code: value)
+                AppTelemetry.inviteJoined(alreadyJoined: result.alreadyJoined)
                 joinNotice = JoinNotice(
                     title: result.alreadyJoined ? "Already in this trip" : "You joined the trip",
                     message: result.alreadyJoined
@@ -764,13 +860,14 @@ private struct TripCodeForm: View {
                 )
             }
         } catch let error as TripJoinError {
+            AppTelemetry.inviteJoinFailed(error)
             joinNotice = switch error {
             case .invalidCode:
                 JoinNotice(title: "Invalid invite code", message: "Paste the invite code from the invitation.")
             case .expired:
                 JoinNotice(title: "Invite expired", message: "Ask the organizer for a new invite.")
             case .full:
-                JoinNotice(title: "Trip is full", message: "Ask the organizer if they can make room and try again.")
+                JoinNotice(title: "Trip is full", message: "Ask the host if they can raise the limit.")
             case .unavailableTextInvite:
                 JoinNotice(title: "Invite unavailable", message: "This text invite has expired, was used, or the trip was deleted. Ask the organizer for a new invite.")
             case .unavailableEmailInvite:
@@ -778,6 +875,7 @@ private struct TripCodeForm: View {
             }
         } catch {
             if trip == nil {
+                AppTelemetry.inviteJoinFailed(error)
                 joinNotice = JoinNotice(title: "Couldn’t Join Trip", message: "Check your connection and try again.")
             } else {
                 self.error = error.localizedDescription

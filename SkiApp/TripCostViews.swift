@@ -88,6 +88,52 @@ enum TripCost {
     }
 }
 
+struct PersonalSkiCosts: DynamicProperty {
+    @AppStorage var rentalGear: Int
+    @AppStorage var liftPass: TripGearView.LiftPass
+    @AppStorage private var storedDayTicketCents: Int
+    @AppStorage var friendsAndFamilyDiscount: Bool
+
+    init(checklistKey: String) {
+        _rentalGear = AppStorage(wrappedValue: 0, "rentalGear.\(checklistKey)")
+        _liftPass = AppStorage(wrappedValue: .unselected, "liftPass.\(checklistKey)")
+        _storedDayTicketCents = AppStorage(wrappedValue: -1, "dayTicketCents.\(checklistKey)")
+        _friendsAndFamilyDiscount = AppStorage(wrappedValue: false, "friendsAndFamilyDiscount.\(checklistKey)")
+    }
+
+    static func skiDays(from start: Date, to end: Date, calendar: Calendar = .current) -> Int {
+        let nights = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
+                                              to: calendar.startOfDay(for: end)).day ?? 0
+        return max(0, nights - 1)
+    }
+
+    static let rentalCents = 6_000
+
+    var dayTicketOverride: Int64? {
+        get { storedDayTicketCents >= 0 ? Int64(storedDayTicketCents) : nil }
+        nonmutating set { storedDayTicketCents = newValue.flatMap(Int.init(exactly:)) ?? -1 }
+    }
+
+    func dayTicketCents(for resort: String) -> Int64 {
+        dayTicketOverride ?? Int64(ResortDayTicketRates.publishedCents(for: resort) ?? ResortDayTicketRates.fallbackCents)
+    }
+
+    func dayTicketRate(for resort: String) -> Decimal {
+        let baseRate = TripCost.amount(dayTicketCents(for: resort))
+        guard friendsAndFamilyDiscount else { return baseRate }
+        var discounted = baseRate * 75 / 100
+        var rounded = Decimal.zero
+        NSDecimalRound(&rounded, &discounted, 2, .plain)
+        return rounded
+    }
+
+    func estimate(days: Int, resort: String) -> Decimal {
+        let rentalRate = rentalGear != 0 ? TripCost.amount(Int64(Self.rentalCents)) : 0
+        let ticketRate = liftPass == .dayPasses ? dayTicketRate(for: resort) : 0
+        return Decimal(days) * (rentalRate + ticketRate)
+    }
+}
+
 struct TripCostField: View {
     @Binding var cost: String
     let locale: Locale
@@ -106,6 +152,7 @@ struct TripCostField: View {
                 ))
                 .keyboardType(.decimalPad)
                 .focused($isEditing)
+                .keyboardDoneToolbar(focus: $isEditing)
                 .onChange(of: isEditing) { _, editing in
                     if !editing, let cents = TripCost.cents(from: cost, locale: locale) {
                         cost = TripCost.input(cents, locale: locale)
@@ -113,7 +160,7 @@ struct TripCostField: View {
                 }
             }
             if !TripCost.isValid(cost, locale: locale) {
-                Text("Enter a nonnegative amount with up to two decimal places.")
+                Text("Enter $0 or more, with up to two decimal places.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -127,44 +174,79 @@ struct TripCostSummary: View {
     var finalizedCount: Int?
     var canFinalize = false
     var onFinalize: (() -> Void)?
+    var personalSkiCost: Decimal?
+    var showsSection = true
+    var emptyMessage: LocalizedStringKey = "No costs entered yet."
 
     @Environment(\.locale) private var locale
     @Environment(\.sharedPlanningAccess) private var access
 
     var body: some View {
+        if showsSection {
+            Section {
+                rows
+            } header: {
+                if finalizedCount == nil { Text("Estimated Cost") } else { Text("Finalized Cost") }
+            } footer: {
+                notes
+            }
+        } else {
+            rows
+            notes
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
         let enteredCosts = costs.compactMap { $0 }
-        Section {
-            if let total = TripCost.total(enteredCosts) {
-                if access?.isOrganizer != false {
-                    LabeledContent("Total Cost") {
-                        Text(total.formatted(.currency(code: "USD").locale(locale)))
-                    }
+        let total = TripCost.total(enteredCosts)
+        let share = total.flatMap { TripCost.perPerson(total: $0, headcount: finalizedCount ?? capacity) }
+        let currency = Decimal.FormatStyle.Currency(code: "USD", locale: locale)
+        if let total {
+            if access?.isOrganizer != false {
+                LabeledContent(personalSkiCost == nil ? "Total Cost" : "Shared Trip Total") {
+                    Text(total.formatted(currency))
                 }
-                LabeledContent("Per Person") {
-                    if let share = TripCost.perPerson(total: total, headcount: finalizedCount ?? capacity) {
-                        Text(share.formatted(.currency(code: "USD").locale(locale)))
-                    } else {
-                        Text("Capacity not set")
-                    }
+            }
+            LabeledContent(personalSkiCost == nil ? "Per Person" : "Your Share of Car & Lodging") {
+                if let share {
+                    Text(share.formatted(currency))
+                } else {
+                    Text("Set Max People to estimate")
                 }
-            } else {
-                Text("No costs entered yet.")
-                    .foregroundStyle(.secondary)
             }
-            if canFinalize, let onFinalize {
-                Button(finalizedCount == nil ? "Finalize Costs" : "Update Finalized Costs", action: onFinalize)
+        } else {
+            Text(emptyMessage)
+                .foregroundStyle(.secondary)
+        }
+        if let personalSkiCost {
+            if personalSkiCost > 0 {
+                LabeledContent("Gear Rentals & Day Passes") {
+                    Text(personalSkiCost.formatted(currency))
+                }
             }
-        } header: {
-            if finalizedCount == nil { Text("Estimated Cost") } else { Text("Finalized Cost") }
-        } footer: {
-            if let finalizedCount {
-                Text("Split across \(finalizedCount) trip members at finalization.")
-            } else if let capacity, capacity > 0 {
-                Text("Estimate based on trip capacity (\(capacity) people).")
+            if let share {
+                LabeledContent("Your Estimated Cost") {
+                    Text((share + personalSkiCost).formatted(currency))
+                }
             }
-            if finalizedCount == nil && !enteredCosts.isEmpty && enteredCosts.count < costs.count {
-                Text("Only entered costs are included.")
-            }
+        }
+        if canFinalize, let onFinalize {
+            Button(finalizedCount == nil ? "Finalize Costs" : "Update Finalized Costs", action: onFinalize)
+        }
+    }
+
+    @ViewBuilder
+    private var notes: some View {
+        if let finalizedCount {
+            Text("Shared costs were split among the \(finalizedCount) people in the trip when costs were finalized.")
+        } else if let capacity, capacity > 0 {
+            Text("Estimated share assumes a full trip (\(capacity) people).")
+        }
+        if finalizedCount == nil && costs.contains(where: { $0 != nil }) && costs.contains(nil) {
+            Text("The estimate only includes costs entered so far.")
         }
     }
 }
