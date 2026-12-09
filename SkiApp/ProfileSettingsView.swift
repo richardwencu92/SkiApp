@@ -29,7 +29,7 @@ struct HomeProfileSummary: View {
             isShowingProfile = true
         } label: {
             HStack(spacing: 12) {
-                ProfileAvatar(photoData: profilePhoto, size: 44)
+                ProfileAvatar(photoData: profilePhoto, size: 60)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 5) {

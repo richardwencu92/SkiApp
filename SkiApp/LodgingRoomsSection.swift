@@ -135,7 +135,7 @@ struct LodgingRoomForm: View {
     init(room: TripRoom? = nil, onSave: @escaping (String, TripRoom.BedCounts?) -> Bool) {
         self.room = room
         self.onSave = onSave
-        let counts = room?.bedCounts ?? .init(full: room?.beds ?? 1)
+        let counts = room?.bedCounts ?? .init(full: room?.beds ?? 0)
         _name = State(initialValue: room?.name ?? "")
         _beds = State(initialValue: counts)
         _initialBeds = State(initialValue: counts)

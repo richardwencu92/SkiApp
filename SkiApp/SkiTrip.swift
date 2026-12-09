@@ -133,6 +133,10 @@ struct TripLodging: Codable {
     var rooms: [TripRoom]?
     var costCents: Int64?
     var parkingSpots: Int?
+    var isSkiInSkiOut: Bool?
+    var checkInTime: String?
+    var checkOutTime: String?
+    var scannedCoverPhoto: Data?
 }
 
 struct TripRoom: Codable, Identifiable {

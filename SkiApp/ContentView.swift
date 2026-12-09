@@ -77,23 +77,28 @@ struct ContentView: View {
                 ForEach(upcoming) { trip in
                     let expanded = trip.id == upcoming.first?.id
                     Section {
-                        if expanded {
-                            VStack(spacing: 0) {
-                                homeTripCover(trip, height: 190)
+                        VStack(spacing: 0) {
+                            if expanded {
+                                homeTripCover(trip)
                                     .buttonStyle(.borderless)
-                                upcomingTripContent(trip, expanded: true, sharedMemberCount: sharedCounts[trip.id])
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 12)
                             }
-                            .background(PeakTheme.tripSurface)
-                            .clipped()
-                            .listRowInsets(EdgeInsets())
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                        } else {
-                            upcomingTripContent(trip, expanded: false, sharedMemberCount: sharedCounts[trip.id])
-                                .listRowBackground(PeakTheme.tripSurface)
+
+                            upcomingTripContent(trip, expanded: expanded, sharedMemberCount: sharedCounts[trip.id])
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+
+                            if trip.id != upcoming.last?.id {
+                                Rectangle()
+                                    .fill(PeakTheme.inputBorder.opacity(0.36))
+                                    .frame(height: 1)
+                                    .accessibilityHidden(true)
+                            }
                         }
+                        .background(PeakTheme.tripSurface)
+                        .clipped()
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     }
                 }
 
@@ -302,7 +307,7 @@ struct ContentView: View {
             NavigationLink(value: TripDestination(id: trip.id)) {
                 tripPreview(trip, expanded: expanded, sharedMemberCount: sharedMemberCount)
             }
-            tripRole(for: trip.id)
+            tripRole(for: trip.id, showsRSVPReminder: true)
             if let shared = sharedFeed.trips.first(where: { $0.previewID == trip.id }),
                let store = account.sharedTripStore, shared.organizerID != store.userID {
                 TripHomeReminders(trip: shared, store: store)
@@ -313,17 +318,17 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private func homeTripCover(_ trip: SkiTrip, height: CGFloat) -> some View {
+    private func homeTripCover(_ trip: SkiTrip) -> some View {
         if let shared = sharedFeed.trips.first(where: { $0.previewID == trip.id }),
            let store = account.sharedTripStore {
-            SharedTripCoverView(trip: shared, store: store, height: height, fillsCard: true)
+            SharedTripCoverView(trip: shared, store: store, fillsCard: true)
         } else {
-            TripCoverView(resort: trip.resort, height: height, isBreckenridge: trip.isBreckenridge, fillsCard: true)
+            TripCoverView(resort: trip.resort, isBreckenridge: trip.isBreckenridge, fillsCard: true)
         }
     }
 
     @ViewBuilder
-    private func tripRole(for id: SkiTrip.ID) -> some View {
+    private func tripRole(for id: SkiTrip.ID, showsRSVPReminder: Bool = false) -> some View {
         if let trip = sharedFeed.trips.first(where: { $0.previewID == id }),
            let store = account.sharedTripStore {
             if trip.organizerID == store.userID {
@@ -333,7 +338,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.top, 4)
             } else {
-                HomeTripRSVP(trip: trip, store: store)
+                HomeTripRSVP(trip: trip, store: store, showsReminder: showsRSVPReminder)
                     .id(store.userID)
             }
         }

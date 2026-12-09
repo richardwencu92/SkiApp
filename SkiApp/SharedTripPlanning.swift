@@ -115,7 +115,14 @@ struct SharedTripPlanning: Codable {
         }
     }
 
-    mutating func reviseLodging(_ property: TripLodging, userID: String, memberIDs: [String], isOrganizer: Bool) {
+    mutating func reviseLodging(_ property: TripLodging?, userID: String, memberIDs: [String], isOrganizer: Bool) {
+        guard let property else {
+            if isOrganizer {
+                lodging = nil
+                roomClaims.removeAll()
+            }
+            return
+        }
         let rooms = property.rooms ?? []
         if isOrganizer {
             var property = property

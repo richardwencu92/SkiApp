@@ -6,6 +6,7 @@ struct ResortSnowForecastView: View {
     let endDate: Date
 
     @Environment(\.locale) private var locale
+    @ScaledMetric(relativeTo: .subheadline) private var weatherIconHeight = 20.0
     @State private var forecast: Forecast?
     @State private var failure: ForecastFailure?
     @State private var location: ResortForecastLocation?
@@ -110,30 +111,38 @@ struct ResortSnowForecastView: View {
         return VStack(spacing: 3) {
             Text(verbatim: date?.formatted(weekday) ?? "—")
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(verbatim: date?.formatted(dayOfMonth) ?? "—")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Image(systemName: isUnavailable ? "mountain.2.fill" : (day?.condition.icon ?? "cloud"))
                 .font(.subheadline)
+                .frame(height: weatherIconHeight)
                 .foregroundStyle(isUnavailable ? Color.secondary : PeakTheme.accent)
                 .accessibilityHidden(true)
 
-            if let temperature = day?.temperature {
-                Text("\(temperature, format: .number.precision(.fractionLength(0)))°F")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            } else {
-                Text("—")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Group {
+                if let temperature = day?.temperature {
+                    Text("\(temperature, format: .number.precision(.fractionLength(0)))°F")
+                } else {
+                    Text("—").foregroundStyle(.secondary)
+                }
             }
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
 
-            Text(date == nil ? " " : (isUnavailable ? "Unavailable" : (day?.condition.title ?? "Unavailable")))
+            let condition = day?.condition ?? .unavailable
+            let showsCondition = !isUnavailable && condition != .unavailable
+            Text(showsCondition ? condition.title : " ")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2, reservesSpace: true)
+                .accessibilityHidden(!showsCondition)
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 5)

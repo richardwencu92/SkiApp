@@ -2,9 +2,9 @@ import SwiftUI
 
 struct TripCoverView: View {
     static let standardHeight: CGFloat = 220
+    static let artworkAspectRatio: CGFloat = 3.0 / 2.0
 
     var resort: String
-    var height: CGFloat = Self.standardHeight
     var isBreckenridge = false
     var stockResort: String?
     var uploadedImage: UIImage?
@@ -75,15 +75,25 @@ struct TripCoverView: View {
     }
 
     private func cover(_ image: Image, label: Text) -> some View {
-        GeometryReader { geometry in
-            image
-                .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: imageAlignment)
-                .accessibilityLabel(label)
+        coverFrame {
+            GeometryReader { geometry in
+                image
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: imageAlignment)
+                    .accessibilityLabel(label)
+            }
         }
-        .frame(height: height)
         .clipped()
+    }
+
+    @ViewBuilder
+    private func coverFrame<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if fillsCard {
+            content().aspectRatio(Self.artworkAspectRatio, contentMode: .fit)
+        } else {
+            content().frame(height: Self.standardHeight)
+        }
     }
 
     private func credits(author: String, source: URL, license: String, licenseURL: URL) -> some View {
@@ -97,8 +107,7 @@ struct TripCoverView: View {
     }
 
     private var placeholder: some View {
-        AlpineCoverBackdrop()
-            .frame(height: height)
+        coverFrame { AlpineCoverBackdrop() }
             .clipped()
             .accessibilityHidden(true)
     }

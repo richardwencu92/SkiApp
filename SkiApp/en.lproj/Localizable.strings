@@ -385,3 +385,41 @@
 "Ski or Snowboard" = "Ski or Snowboard";
 "Skis" = "Skis";
 "Snowboard" = "Snowboard";
+
+"RSVP requested" = "RSVP requested";
+"Dismiss RSVP reminder" = "Dismiss RSVP reminder";
+
+"Scan Screenshot" = "Scan Screenshot";
+"Reading screenshot…" = "Reading screenshot…";
+"Couldn’t find a clear flight route. Try a screenshot of the flight summary." = "Couldn’t find a clear flight route. Try a screenshot of the flight summary.";
+"Review the imported flight details before saving." = "Review the imported flight details before saving.";
+"Couldn’t read this screenshot." = "Couldn’t read this screenshot.";
+
+
+"Upload Booking Screenshot" = "Upload Booking Screenshot";
+
+"Ski-in/ski-out" = "Ski-in/ski-out";
+
+"Copy Invite Link" = "Copy Invite Link";
+
+"Invite Copied" = "Invite Copied";
+
+"Review the imported lodging details before saving." = "Review the imported lodging details before saving.";
+
+"Couldn’t find lodging details. Try a screenshot of the booking summary." = "Couldn’t find lodging details. Try a screenshot of the booking summary.";
+
+"Delete Lodging" = "Delete Lodging";
+
+"Delete Lodging?" = "Delete Lodging?";
+
+"This removes the lodging, rooms, and room assignments from the trip." = "This removes the lodging, rooms, and room assignments from the trip.";
+
+"Couldn’t Delete Lodging" = "Couldn’t Delete Lodging";
+
+"Check-in time" = "Check-in time";
+
+"Checkout time" = "Checkout time";
+
+"Clear Time" = "Clear Time";
+
+"Lodging Photo" = "Lodging Photo";

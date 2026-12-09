@@ -131,6 +131,7 @@ struct SharedTripDetail: View {
     @State private var creatingTextInvite = false
     @State private var textInvite: InviteTextDraft?
     @State private var textInviteError = false
+    @State private var inviteCopied = false
 
     @State private var members: [SharedTripMember] = []
     @State private var listener: ListenerRegistration?
@@ -254,6 +255,9 @@ struct SharedTripDetail: View {
         } message: {
             Text("Check your connection and try again.")
         }
+        .alert("Invite Copied", isPresented: $inviteCopied) {
+            Button("OK", role: .cancel) {}
+        }
         .alert("Finalize Costs?", isPresented: $confirmingFinalization) {
             Button("Finalize Costs") { Task { await finalizeCosts() } }
             Button("Cancel", role: .cancel) {}
@@ -327,7 +331,8 @@ struct SharedTripDetail: View {
                 }
             case .lodging:
                 TripLodgingView(trip: data) { lodging in
-                    savePlanning(current) {
+                    guard lodging != nil || isOrganizer else { return false }
+                    return savePlanning(current) {
                         $0.reviseLodging(lodging, userID: store.userID, memberIDs: trip.memberIDs, isOrganizer: isOrganizer)
                     }
                 }
@@ -470,6 +475,10 @@ struct SharedTripDetail: View {
                         Task { await createTextInvite() }
                     }
                     .disabled(creatingTextInvite)
+                    Button("Copy Invite Link", systemImage: "doc.on.doc") {
+                        Task { await createTextInvite(copyToClipboard: true) }
+                    }
+                    .disabled(creatingTextInvite)
                 }
 
                 Button(removalTitle, systemImage: isOrganizer ? "trash" : "rectangle.portrait.and.arrow.right", role: .destructive) {
@@ -516,16 +525,19 @@ struct SharedTripDetail: View {
         }
     }
 
-    private func createTextInvite() async {
+    private func createTextInvite(copyToClipboard: Bool = false) async {
         guard isOrganizer, !creatingTextInvite else { return }
         creatingTextInvite = true
         defer { creatingTextInvite = false }
         do {
             let code = try await store.textInvite(tripID: trip.id)
-            textInvite = InviteTextDraft(
-                code: code,
-                message: tripInviteMessage(name: trip.name, code: code, locale: locale)
-            )
+            let message = tripInviteMessage(name: trip.name, code: code, locale: locale)
+            if copyToClipboard {
+                UIPasteboard.general.string = message
+                inviteCopied = true
+            } else {
+                textInvite = InviteTextDraft(code: code, message: message)
+            }
         } catch {
             textInviteError = true
         }
@@ -994,7 +1006,9 @@ struct SharedRSVPMenu: View {
 struct HomeTripRSVP: View {
     let trip: SharedTrip
     let store: SharedTripStore
+    let showsReminder: Bool
 
+    @AppStorage private var reminderDismissed: Bool
     @State private var status: SharedRSVP?
     @State private var loadFailed = false
     @State private var listener: ListenerRegistration?
@@ -1003,8 +1017,15 @@ struct HomeTripRSVP: View {
     @State private var saveError = false
     @State private var leaveError = false
 
+    init(trip: SharedTrip, store: SharedTripStore, showsReminder: Bool) {
+        self.trip = trip
+        self.store = store
+        self.showsReminder = showsReminder
+        _reminderDismissed = AppStorage(wrappedValue: false, "rsvpReminder.\(trip.id).\(store.userID)")
+    }
+
     var body: some View {
-        LabeledContent("RSVP") {
+        LabeledContent {
             if let status {
                 SharedRSVPMenu(status: status, showsChevron: true) { choice in
                     if choice == .declined {
@@ -1021,6 +1042,27 @@ struct HomeTripRSVP: View {
             } else {
                 ProgressView()
                     .controlSize(.small)
+            }
+        } label: {
+            if showsReminder && status == .invited && !reminderDismissed {
+                HStack(spacing: 4) {
+                    Text("RSVP requested")
+                        .fontWeight(.medium)
+                        .foregroundStyle(PeakTheme.action)
+                    Button {
+                        reminderDismissed = true
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Dismiss RSVP reminder")
+                }
+            } else {
+                Text("RSVP")
             }
         }
         .font(.subheadline)

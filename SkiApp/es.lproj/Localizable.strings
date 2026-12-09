@@ -439,3 +439,41 @@
 "Ski or Snowboard" = "Esquís o tabla de snowboard";
 "Skis" = "Esquís";
 "Snowboard" = "Tabla de snowboard";
+
+"RSVP requested" = "Confirma tu asistencia";
+"Dismiss RSVP reminder" = "Ocultar recordatorio de asistencia";
+
+"Scan Screenshot" = "Escanear captura";
+"Reading screenshot…" = "Leyendo la captura…";
+"Couldn’t find a clear flight route. Try a screenshot of the flight summary." = "No se pudo identificar la ruta. Prueba con una captura del resumen del vuelo.";
+"Review the imported flight details before saving." = "Revisa los datos del vuelo importados antes de guardar.";
+"Couldn’t read this screenshot." = "No se pudo leer esta captura.";
+
+
+"Upload Booking Screenshot" = "Subir captura de la reserva";
+
+"Ski-in/ski-out" = "Acceso directo a las pistas";
+
+"Copy Invite Link" = "Copiar enlace de invitación";
+
+"Invite Copied" = "Invitación copiada";
+
+"Review the imported lodging details before saving." = "Revisa los datos de alojamiento importados antes de guardar.";
+
+"Couldn’t find lodging details. Try a screenshot of the booking summary." = "No se encontraron datos de alojamiento. Prueba con una captura del resumen de la reserva.";
+
+"Delete Lodging" = "Eliminar alojamiento";
+
+"Delete Lodging?" = "¿Eliminar alojamiento?";
+
+"This removes the lodging, rooms, and room assignments from the trip." = "Esto elimina del viaje el alojamiento, las habitaciones y sus asignaciones.";
+
+"Couldn’t Delete Lodging" = "No se pudo eliminar el alojamiento";
+
+"Check-in time" = "Hora de entrada";
+
+"Checkout time" = "Hora de salida";
+
+"Clear Time" = "Borrar hora";
+
+"Lodging Photo" = "Foto del alojamiento";

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct TripTravelView: View {
@@ -80,13 +81,13 @@ struct TripTravelView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
-                Text(FlightClock.label(flight.time, locale: locale))
+                Text(TripClock.label(flight.time, locale: locale))
                     .font(.subheadline.monospacedDigit())
                 if let date = flight.date {
                     Text(FlightCalendar.label(date, locale: locale))
                         .font(.caption)
                 }
-                Text(FlightClock.localTimeLabel(for: timeAirport))
+                Text(FlightCalendar.localTimeLabel(for: timeAirport))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -118,6 +119,9 @@ private struct TripFlightForm: View {
     @State private var draft: TripFlights
     @State private var showSaveError = false
     @State private var lastSuggestedReturn: TripFlight?
+    @State private var screenshot: PhotosPickerItem?
+    @State private var scanningScreenshot = false
+    @State private var scanMessage: LocalizedStringKey?
 
     let name: String
     let autofillsReturn: Bool
@@ -153,6 +157,19 @@ private struct TripFlightForm: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    PhotosPicker(selection: $screenshot, matching: .images) {
+                        Label("Upload Booking Screenshot", systemImage: "photo.badge.plus")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PeakPanelButtonStyle())
+                    .disabled(scanningScreenshot)
+                    if scanningScreenshot {
+                        ProgressView("Reading screenshot…")
+                    } else if let scanMessage {
+                        Text(scanMessage).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 flightFields("Arrival", flight: $draft.arrival, timeAirport: draft.arrival.destination)
                 flightFields("Departure", flight: $draft.departure, timeAirport: draft.departure.origin)
                 if let onDelete {
@@ -170,15 +187,52 @@ private struct TripFlightForm: View {
                     Button("Save") {
                         finish(onSave(normalizedDraft))
                     }
-                    .disabled(!normalizedDraft.arrival.isComplete || !normalizedDraft.departure.isComplete)
+                    .disabled(scanningScreenshot || !normalizedDraft.arrival.isComplete || !normalizedDraft.departure.isComplete)
                 }
             }
             .onChange(of: draft.arrival, initial: true) { _, arrival in
                 suggestReturn(from: arrival)
             }
+            .task(id: screenshot) {
+                if let screenshot { await scan(screenshot) }
+            }
             .alert("Couldn’t Save Flights", isPresented: $showSaveError) {
                 Button("OK", role: .cancel) {}
             }
+        }
+    }
+
+    private func scan(_ selection: PhotosPickerItem) async {
+        scanningScreenshot = true
+        scanMessage = nil
+        defer {
+            scanningScreenshot = false
+            screenshot = nil
+        }
+        do {
+            guard let data = try await selection.loadTransferable(type: Data.self) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let text = try await BookingScreenshotText.read(data)
+            try Task.checkCancellation()
+            let imported = FlightScreenshotImport.parse(
+                text, airportCodes: FlightAirportField.airportCodes, airlines: FlightAirlineField.airlines,
+                arrivalDate: draft.arrival.date, departureDate: draft.departure.date
+            )
+            guard imported.hasFlights else {
+                scanMessage = "Couldn’t find a clear flight route. Try a screenshot of the flight summary."
+                return
+            }
+            if let departure = imported.departure {
+                departure.apply(to: &draft.departure)
+                lastSuggestedReturn = nil
+            }
+            imported.arrival?.apply(to: &draft.arrival)
+            scanMessage = "Review the imported flight details before saving."
+        } catch is CancellationError {
+            return
+        } catch {
+            scanMessage = "Couldn’t read this screenshot."
         }
     }
 
@@ -224,7 +278,7 @@ private struct TripFlightForm: View {
             ), displayedComponents: .date)
             .environment(\.calendar, FlightCalendar.calendar)
             .environment(\.timeZone, FlightCalendar.calendar.timeZone)
-            FlightTimeField(time: flight.time, airport: timeAirport)
+            TripTimeField(time: flight.time, title: FlightCalendar.localTimeLabel(for: timeAirport))
         }
     }
 }
@@ -233,7 +287,7 @@ private struct FlightAirlineField: View {
     @Binding var airline: String
     @State private var enteringOther = false
 
-    private static let airlines = [
+    static let airlines = [
         "Air Canada", "Air France", "Air New Zealand", "Alaska Airlines", "American Airlines",
         "ANA", "British Airways", "Delta", "Frontier Airlines", "Hawaiian Airlines",
         "Japan Airlines", "JetBlue", "KLM", "Lufthansa", "Porter Airlines", "Qantas",
@@ -276,6 +330,8 @@ private struct FlightAirportField: View {
     let title: LocalizedStringKey
     @Binding var airport: String
     @FocusState private var focused: Bool
+
+    static var airportCodes: Set<String> { Set(airports.map(\.code)) }
 
     private var matches: [Airport] {
         let query = airport.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -339,54 +395,15 @@ private struct FlightAirportField: View {
     ].map { Airport(code: $0.0, name: $0.1) }
 }
 
-private struct FlightTimeField: View {
-    @Environment(\.locale) private var locale
-    @Binding var time: String
-    let airport: String
-    @State private var selectedTime = Date()
-    @State private var showingPicker = false
-
-    var body: some View {
-        Button {
-            selectedTime = FlightClock.parse(time, locale: locale) ?? FlightClock.defaultTime
-            showingPicker = true
-        } label: {
-            LabeledContent(FlightClock.localTimeLabel(for: airport)) {
-                Text(time.isEmpty ? String(localized: "Select Time", locale: locale) : FlightClock.label(time, locale: locale))
-            }
-            .peakSelectionBox()
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showingPicker) {
-            NavigationStack {
-                DatePicker("Local time", selection: $selectedTime, displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.wheel)
-                    .environment(\.timeZone, FlightClock.timeZone)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationTitle(FlightClock.localTimeLabel(for: airport))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { showingPicker = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") {
-                                time = FlightClock.encode(selectedTime)
-                                showingPicker = false
-                            }
-                        }
-                    }
-            }
-            .presentationDetents([.medium])
-        }
-    }
-}
-
 private enum FlightCalendar {
+    static func localTimeLabel(for airport: String) -> LocalizedStringKey {
+        let code = airport.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return code.isEmpty ? "Local time" : "\(code) local time"
+    }
+
     static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = FlightClock.timeZone
+        calendar.timeZone = TripClock.timeZone
         return calendar
     }
 
@@ -403,56 +420,5 @@ private enum FlightCalendar {
         formatter.timeZone = calendar.timeZone
         formatter.dateStyle = .medium
         return formatter.string(from: date)
-    }
-}
-
-private enum FlightClock {
-    static func localTimeLabel(for airport: String) -> LocalizedStringKey {
-        let code = airport.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return code.isEmpty ? "Local time" : "\(code) local time"
-    }
-
-    static let timeZone = TimeZone(secondsFromGMT: 0)!
-
-    static var defaultTime: Date {
-        let local = formatter(locale: Locale(identifier: "en_US_POSIX"))
-        local.timeZone = .current
-        local.dateFormat = "HH:mm"
-        return parse(local.string(from: .now), locale: local.locale) ?? .now
-    }
-
-    // Store wall-clock time without tying it to the device or airport time zone.
-    static func parse(_ value: String, locale: Locale) -> Date? {
-        let canonical = formatter(locale: Locale(identifier: "en_US_POSIX"))
-        canonical.dateFormat = "HH:mm"
-        if let time = canonical.date(from: value), canonical.string(from: time) == value { return time }
-
-        let local = formatter(locale: locale)
-        local.timeStyle = .short
-        if let time = local.date(from: value) { return time }
-
-        canonical.dateFormat = "h:mm a"
-        return canonical.date(from: value)
-    }
-
-    static func label(_ value: String, locale: Locale) -> String {
-        guard let time = parse(value, locale: locale) else { return value }
-        let display = formatter(locale: locale)
-        display.timeStyle = .short
-        return display.string(from: time)
-    }
-
-    static func encode(_ time: Date) -> String {
-        let canonical = formatter(locale: Locale(identifier: "en_US_POSIX"))
-        canonical.dateFormat = "HH:mm"
-        return canonical.string(from: time)
-    }
-
-    private static func formatter(locale: Locale) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = timeZone
-        return formatter
     }
 }

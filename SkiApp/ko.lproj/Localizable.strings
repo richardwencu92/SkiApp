@@ -439,3 +439,41 @@
 "Ski or Snowboard" = "스키 또는 스노보드";
 "Skis" = "스키";
 "Snowboard" = "스노보드";
+
+"RSVP requested" = "참석 여부를 알려 주세요";
+"Dismiss RSVP reminder" = "참석 여부 알림 닫기";
+
+"Scan Screenshot" = "스크린샷 스캔";
+"Reading screenshot…" = "스크린샷을 읽는 중…";
+"Couldn’t find a clear flight route. Try a screenshot of the flight summary." = "항공편 경로를 확인할 수 없습니다. 항공편 요약 화면을 캡처해 보세요.";
+"Review the imported flight details before saving." = "저장하기 전에 가져온 항공편 정보를 확인하세요.";
+"Couldn’t read this screenshot." = "이 스크린샷을 읽을 수 없습니다.";
+
+
+"Upload Booking Screenshot" = "예약 스크린샷 업로드";
+
+"Ski-in/ski-out" = "스키인·스키아웃";
+
+"Copy Invite Link" = "초대 링크 복사";
+
+"Invite Copied" = "초대가 복사됨";
+
+"Review the imported lodging details before saving." = "저장하기 전에 가져온 숙소 정보를 확인하세요.";
+
+"Couldn’t find lodging details. Try a screenshot of the booking summary." = "숙소 정보를 찾을 수 없습니다. 예약 요약 화면을 캡처해 보세요.";
+
+"Delete Lodging" = "숙소 삭제";
+
+"Delete Lodging?" = "숙소를 삭제할까요?";
+
+"This removes the lodging, rooms, and room assignments from the trip." = "여행에서 숙소, 객실 및 객실 배정이 삭제됩니다.";
+
+"Couldn’t Delete Lodging" = "숙소를 삭제할 수 없음";
+
+"Check-in time" = "체크인 시간";
+
+"Checkout time" = "체크아웃 시간";
+
+"Clear Time" = "시간 지우기";
+
+"Lodging Photo" = "숙소 사진";

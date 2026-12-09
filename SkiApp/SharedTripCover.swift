@@ -176,7 +176,7 @@ private struct TripCoverPicker: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 PeakTheme.highlight
-                    .aspectRatio(3.0 / 2.0, contentMode: .fit)
+                    .aspectRatio(TripCoverView.artworkAspectRatio, contentMode: .fit)
                     .overlay {
                         if let image = artwork.image {
                             Image(uiImage: image).resizable().scaledToFit()
@@ -229,7 +229,6 @@ private struct TripCoverPicker: View {
 struct SharedTripCoverView: View {
     let trip: SharedTrip
     let store: SharedTripStore
-    var height: CGFloat = TripCoverView.standardHeight
     var fillsCard = false
 
     @State private var loadedCover: LoadedCover?
@@ -249,7 +248,6 @@ struct SharedTripCoverView: View {
         let cover = loadedCover?.reference == uploadReference ? loadedCover : nil
         TripCoverView(
             resort: trip.resort,
-            height: height,
             isBreckenridge: trip.preview.isBreckenridge,
             stockResort: uploadReference == nil ? trip.cover : nil,
             uploadedImage: cover?.image,

@@ -439,3 +439,41 @@
 "Ski or Snowboard" = "双板或单板";
 "Skis" = "双板";
 "Snowboard" = "单板";
+
+"RSVP requested" = "请回复是否参加";
+"Dismiss RSVP reminder" = "关闭回复提醒";
+
+"Scan Screenshot" = "扫描截图";
+"Reading screenshot…" = "正在读取截图…";
+"Couldn’t find a clear flight route. Try a screenshot of the flight summary." = "无法识别明确的航线。请尝试使用航班摘要的截图。";
+"Review the imported flight details before saving." = "保存前请检查导入的航班信息。";
+"Couldn’t read this screenshot." = "无法读取此截图。";
+
+
+"Upload Booking Screenshot" = "上传预订截图";
+
+"Ski-in/ski-out" = "可滑雪进出";
+
+"Copy Invite Link" = "复制邀请链接";
+
+"Invite Copied" = "邀请已复制";
+
+"Review the imported lodging details before saving." = "保存前请检查导入的住宿信息。";
+
+"Couldn’t find lodging details. Try a screenshot of the booking summary." = "未找到住宿信息。请尝试使用预订摘要的截图。";
+
+"Delete Lodging" = "删除住宿";
+
+"Delete Lodging?" = "删除住宿？";
+
+"This removes the lodging, rooms, and room assignments from the trip." = "这会从行程中删除住宿、房间及房间分配。";
+
+"Couldn’t Delete Lodging" = "无法删除住宿";
+
+"Check-in time" = "入住时间";
+
+"Checkout time" = "退房时间";
+
+"Clear Time" = "清除时间";
+
+"Lodging Photo" = "住宿照片";
