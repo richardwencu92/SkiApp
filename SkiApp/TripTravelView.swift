@@ -12,13 +12,12 @@ struct TripTravelView: View {
     @State private var editor: FlightEditor?
 
     var body: some View {
-        List {
+        DisclosureGroup("Flights") {
             flightSection(for: access?.displayName ?? account.effectiveDisplayName, id: trip.id)
             ForEach(trip.participants ?? []) { participant in
                 flightSection(for: participant.name, id: participant.id)
             }
         }
-        .peakTripList()
         .sheet(item: $editor) { editor in
             TripFlightForm(
                 name: editor.name,
@@ -38,21 +37,23 @@ struct TripTravelView: View {
         let saved = trip.flights?[id]
         let flights = saved ?? TripFlights(arrival: Self.emptyFlight, departure: Self.emptyFlight)
 
-        return Section {
+        return Group {
+            Text(name.isEmpty ? String(localized: "You") : name)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             if saved != nil {
                 flightRow("Arrival", flight: flights.arrival, timeAirport: flights.arrival.destination)
                 flightRow("Departure", flight: flights.departure, timeAirport: flights.departure.origin)
             } else {
                 Text("No flights added yet.").foregroundStyle(.secondary)
             }
-            if access == nil || access?.isOrganizer == true || id == trip.id {
+            if access == nil || access?.isOrganizer == true ||
+                (id == trip.id && (saved?.ownerID == nil || saved?.ownerID == access?.userID)) {
                 let isNew = saved == nil
                 Button(isNew ? "Add Flights" : "Edit Flights", systemImage: isNew ? "plus" : "pencil") {
                     editor = FlightEditor(id: id, name: name.isEmpty ? String(localized: "You") : name, flights: flights, wasSaved: saved != nil)
                 }
             }
-        } header: {
-            if name.isEmpty { Text("You") } else { Text(verbatim: name) }
         }
     }
 

@@ -2,7 +2,7 @@ import Foundation
 import ImageIO
 import Vision
 
-enum BookingScreenshotText {
+nonisolated enum BookingScreenshotText {
     struct Scan: Sendable {
         let text: String
         let photo: Data?

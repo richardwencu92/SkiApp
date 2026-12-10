@@ -477,3 +477,24 @@
 "Clear Time" = "시간 지우기";
 
 "Lodging Photo" = "숙소 사진";
+
+"Paid by" = "결제한 사람";
+
+"Estimated Reimbursements" = "예상 정산";
+
+"%@ owes you" = "%@ 님에게 받을 금액";
+
+"You owe %@" = "%@ 님에게 보낼 금액";
+
+"Lodging Owner" = "숙소 등록자";
+
+"Remove Gear Offer" = "장비 대여 제안 삭제";
+
+"Remove Gear Offer?" = "장비 대여 제안을 삭제할까요?";
+
+"Profile Status" = "프로필 상태 메시지";
+
+"An optional message shown on your trips." = "여행에 표시되는 선택 메시지입니다.";
+
+"Flights" = "항공편";
+"Expenses" = "지출";

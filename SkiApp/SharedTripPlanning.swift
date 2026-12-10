@@ -44,6 +44,24 @@ struct SharedTripPlanning: Codable {
         return lodging
     }
 
+    func expenseCharges(for trip: SharedTrip) -> [TripReimbursements.Charge] {
+        let members = Set(trip.memberIDs)
+        var charges: [TripReimbursements.Charge] = []
+        if let lodging, let cost = lodging.costCents {
+            let payer = lodging.payerID.flatMap { members.contains($0) ? $0 : nil }
+                ?? lodging.ownerID.flatMap { members.contains($0) ? $0 : nil } ?? trip.organizerID
+            charges.append(.init(cents: cost, payerID: payer, splitIDs: trip.memberIDs))
+        }
+        for (driver, rentals) in cars where members.contains(driver) {
+            for rental in rentals where !rental.isSample {
+                guard let cost = rental.costCents else { continue }
+                let payer = rental.payerID.flatMap { members.contains($0) ? $0 : nil } ?? driver
+                charges.append(.init(cents: cost, payerID: payer, splitIDs: trip.memberIDs))
+            }
+        }
+        return charges
+    }
+
     var offers: [TripGearOffer] {
         gear.sorted { $0.key < $1.key }.flatMap { owner, offers in
             offers.map { offer in
@@ -116,25 +134,36 @@ struct SharedTripPlanning: Codable {
     }
 
     mutating func reviseLodging(_ property: TripLodging?, userID: String, memberIDs: [String], isOrganizer: Bool) {
+        let canManage = isOrganizer || lodging?.ownerID == userID
         guard let property else {
-            if isOrganizer {
+            if canManage {
                 lodging = nil
                 roomClaims.removeAll()
             }
             return
         }
         let rooms = property.rooms ?? []
-        if isOrganizer {
+        if canManage || lodging == nil {
             var property = property
-            property.rooms = rooms.map {
-                var room = $0
-                room.occupants = []
-                return room
+            property.ownerID = lodging == nil ? userID : lodging?.ownerID
+            if canManage {
+                property.rooms = rooms.map {
+                    var room = $0
+                    room.occupants = []
+                    return room
+                }
+            } else {
+                property.rooms = lodging?.rooms
             }
             lodging = property
         }
         updateAssignments(for: rooms.map { ($0.id, $0.occupants) },
                           claims: &roomClaims, users: isOrganizer ? memberIDs : [userID])
+    }
+
+    func hasRoomClaim(for userID: String) -> Bool {
+        guard let claim = roomClaims[userID] else { return false }
+        return lodging?.rooms?.contains { $0.id.uuidString == claim } == true
     }
 
     mutating func reviseGear(_ offers: [TripGearOffer], userID: String, memberIDs: [String], isOrganizer: Bool) {

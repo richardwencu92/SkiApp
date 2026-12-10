@@ -18,6 +18,11 @@ service cloud.firestore {
       return signedIn() && request.auth.uid in get(tripPath(tripId)).data.memberIDs;
     }
 
+    function canInvite(tripId) {
+      let trip = get(tripPath(tripId)).data;
+      return signedIn() && request.auth.uid in trip.memberIDs && !('deletedAt' in trip);
+    }
+
     function inviteForUser(invite) {
       return signedIn() && request.auth.token.email_verified == true &&
         request.auth.token.email.lower() == invite.email && request.time < invite.expiresAt;
@@ -99,8 +104,7 @@ service cloud.firestore {
         !(uid in plan.gear) && !(uid in plan.gearClaims);
     }
 
-    function validLeave(tripId) {
-      let uid = request.auth.uid;
+    function validLeave(tripId, uid) {
       let before = resource.data.memberIDs;
       let after = request.resource.data.memberIDs;
       let planPath = /databases/$(database)/documents/sharedTrips/$(tripId)/planning/details;
@@ -110,6 +114,11 @@ service cloud.firestore {
         after.toSet() == before.toSet().difference([uid].toSet()) &&
         !existsAfter(/databases/$(database)/documents/sharedTrips/$(tripId)/members/$(uid)) &&
         (!existsAfter(planPath) || planningCleared(tripId, uid));
+    }
+
+    function validOrganizerRemoval(tripId) {
+      let removed = resource.data.memberIDs.removeAll(request.resource.data.memberIDs);
+      return organizer(tripId) && removed.size() == 1 && validLeave(tripId, removed[0]);
     }
 
     function validRSVP(status) {
@@ -144,7 +153,7 @@ service cloud.firestore {
         (resource.data.organizerID == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['finalizedCosts']) &&
           validFinalizedCosts(request.resource.data.finalizedCosts, resource.data.memberIDs.size())) ||
-        validLeave(tripId) || validJoin(tripId)
+        validLeave(tripId, request.auth.uid) || validOrganizerRemoval(tripId) || validJoin(tripId)
       );
 
       match /covers/{imageId} {
@@ -175,18 +184,49 @@ service cloud.firestore {
         }
 
         function memberCreate(data) {
-          return !('lodging' in data) && ownsKeys(data.flights) && ownsKeys(data.cars) &&
+          return canAddLodging(data) && ownsKeys(data.flights) && ownsKeys(data.cars) &&
             ownsKeys(data.roomClaims) && ownsKeys(data.carClaims) && ownsKeys(data.gear) && ownsKeys(data.gearClaims);
+        }
+
+        function canAddLodging(data) {
+          return !('lodging' in data) ||
+            (data.lodging.ownerID == request.auth.uid && !('rooms' in data.lodging));
+        }
+
+        function deletesOwnLodging(before, after) {
+          return 'lodging' in before && before.lodging.get('ownerID', '') == request.auth.uid &&
+            !('lodging' in after);
+        }
+
+        function memberLodgingEdit(before, after) {
+          return !after.diff(before).affectedKeys().hasAny(['lodging']) ||
+            (!('lodging' in before) && canAddLodging(after)) ||
+            deletesOwnLodging(before, after) ||
+            ('lodging' in before && 'lodging' in after && before.lodging.get('ownerID', '') == request.auth.uid &&
+              !after.lodging.diff(before.lodging).affectedKeys().hasAny(['ownerID']));
         }
 
         function ownMapEdit(before, after) {
           return after.diff(before).affectedKeys().hasOnly([request.auth.uid]);
         }
 
+        function validFlightOwner(data) {
+          return data.flights.get(request.auth.uid, {}).get('ownerID', request.auth.uid) == request.auth.uid;
+        }
+
+        function memberFlightEdit(before, after) {
+          return ownMapEdit(before.flights, after.flights) && (
+            before.flights == after.flights ||
+            (validFlightOwner(before) && validFlightOwner(after)) ||
+            (!(request.auth.uid in after.flights) &&
+              !(request.auth.uid in getAfter(tripPath(tripId)).data.memberIDs)));
+        }
+
         function memberEdit(before, after) {
-          return !after.diff(before).affectedKeys().hasAny(['lodging']) &&
-            ownMapEdit(before.flights, after.flights) && ownMapEdit(before.cars, after.cars) &&
-            ownMapEdit(before.roomClaims, after.roomClaims) && ownMapEdit(before.carClaims, after.carClaims) &&
+          return memberLodgingEdit(before, after) &&
+            memberFlightEdit(before, after) && ownMapEdit(before.cars, after.cars) &&
+            (deletesOwnLodging(before, after) ? after.roomClaims.size() == 0 : ownMapEdit(before.roomClaims, after.roomClaims)) &&
+            ownMapEdit(before.carClaims, after.carClaims) &&
             ownMapEdit(before.gear, after.gear) && ownMapEdit(before.gearClaims, after.gearClaims);
         }
 
@@ -194,17 +234,58 @@ service cloud.firestore {
           let cars = data.cars.get(request.auth.uid, []);
           let itinerary = data.flights.get(request.auth.uid, {});
           return cars is list && (cars.size() <= 1 || cars.size() <= previousCount) &&
-            itinerary is map && itinerary.keys().hasOnly(['arrival', 'departure']);
+            itinerary is map && itinerary.keys().hasOnly(['arrival', 'departure', 'ownerID']);
         }
 
         allow get: if planId == 'details' && member(tripId);
         allow create: if planId == 'details' && member(tripId) && validPlan(request.resource.data) &&
           request.resource.data.revision == 1 && validOwnTransport(request.resource.data, 0) &&
-          (organizer(tripId) || memberCreate(request.resource.data));
+          (organizer(tripId) || (memberCreate(request.resource.data) && validFlightOwner(request.resource.data)));
         allow update: if planId == 'details' && member(tripId) && validPlan(request.resource.data) &&
           request.resource.data.revision == resource.data.revision + 1 &&
           validOwnTransport(request.resource.data, resource.data.cars.get(request.auth.uid, []).size()) &&
           (organizer(tripId) || memberEdit(resource.data, request.resource.data));
+      }
+
+      match /communalItems/{itemId} {
+        function validItem(data) {
+          return itemId.matches('[A-F0-9-]{36}') &&
+            data.keys().hasOnly(['id', 'name', 'broughtBy', 'broughtByID']) &&
+            data.id == itemId &&
+            data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+            data.broughtBy is string && data.broughtBy.size() <= 120;
+        }
+
+        allow read, delete: if member(tripId);
+        allow create: if member(tripId) && validItem(request.resource.data) &&
+          request.resource.data.broughtByID == request.auth.uid;
+        allow update: if member(tripId) && validItem(request.resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+      }
+
+      match /expenses/{expenseId} {
+        function validExpense(data) {
+          let memberIDs = get(tripPath(tripId)).data.memberIDs;
+          return expenseId.matches('[A-F0-9-]{36}') &&
+            data.keys().hasOnly(['id', 'title', 'category', 'cents', 'payerID', 'splitIDs', 'createdBy', 'createdAt']) &&
+            data.id == expenseId && data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
+            data.cents is int && data.cents > 0 && data.cents <= 100000000 &&
+            data.get('category', 'other') in ['gas', 'groceries', 'drinks', 'other'] &&
+            data.payerID in memberIDs && data.createdAt is timestamp &&
+            data.splitIDs is list && data.splitIDs.size() > 0 &&
+            data.splitIDs.size() == data.splitIDs.toSet().size() && data.splitIDs.hasOnly(memberIDs);
+        }
+
+        function canEditExpense() {
+          return member(tripId) && (resource.data.createdBy == request.auth.uid || organizer(tripId));
+        }
+
+        allow read: if member(tripId);
+        allow create: if member(tripId) && request.resource.data.createdBy == request.auth.uid &&
+          validExpense(request.resource.data);
+        allow update: if canEditExpense() && validExpense(request.resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'category', 'cents', 'payerID', 'splitIDs']);
+        allow delete: if canEditExpense();
       }
 
       match /members/{uid} {
@@ -221,7 +302,9 @@ service cloud.firestore {
             (validJoinInvite(tripId, request.resource.data.inviteCode) &&
               request.resource.data.status == 'invited')
           );
-        allow delete: if member(tripId) && uid == request.auth.uid && !organizer(tripId) &&
+        allow delete: if member(tripId) &&
+          (uid == request.auth.uid || organizer(tripId)) &&
+          uid != get(tripPath(tripId)).data.organizerID &&
           !(uid in getAfter(tripPath(tripId)).data.memberIDs);
         function validSportLevel(data, field) {
           return !(field in data) || data[field] in ['greenCircle', 'blueSquare', 'blackDiamond', 'doubleBlackDiamond'];
@@ -232,12 +315,14 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
             validRSVP(request.resource.data.status)) ||
           (request.auth.uid == uid &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skiingLevel', 'snowboardingLevel', 'name', 'photoThumbnail']) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skiingLevel', 'snowboardingLevel', 'name', 'photoThumbnail', 'profileStatus']) &&
             (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) ||
               (request.resource.data.name is string && request.resource.data.name.size() > 0 &&
                 request.resource.data.name.size() <= 120)) &&
             validSportLevel(request.resource.data, 'skiingLevel') &&
             validSportLevel(request.resource.data, 'snowboardingLevel') &&
+            (!('profileStatus' in request.resource.data) ||
+              (request.resource.data.profileStatus is string && request.resource.data.profileStatus.size() <= 320)) &&
             (!('photoThumbnail' in request.resource.data) ||
               (request.resource.data.photoThumbnail is bytes && request.resource.data.photoThumbnail.size() <= 16384)))
         );
@@ -248,7 +333,7 @@ service cloud.firestore {
       allow get: if (textInviteAvailable(resource.data) ||
         (signedIn() && resource.data.get('claimedBy', '') == request.auth.uid)) &&
         !('deletedAt' in get(tripPath(resource.data.tripID)).data);
-      allow create: if organizer(request.resource.data.tripID) &&
+      allow create: if canInvite(request.resource.data.tripID) &&
         code.matches('t-([a-z0-9]{32}|[23456789abcdefghijkmnpqrstuvwxyz]{12})') &&
         request.resource.data.keys().hasOnly(['tripID', 'expiresAt']) &&
         request.resource.data.expiresAt is timestamp &&
@@ -275,7 +360,7 @@ service cloud.firestore {
     match /tripInvites/{code} {
       allow get: if inviteForUser(resource.data) &&
         !('deletedAt' in get(tripPath(resource.data.tripID)).data);
-      allow create: if organizer(request.resource.data.tripID) &&
+      allow create: if canInvite(request.resource.data.tripID) &&
         code.matches('([a-z0-9]{32}|[23456789abcdefghijkmnpqrstuvwxyz]{12})') &&
         request.resource.data.keys().hasOnly(['tripID', 'email', 'expiresAt']) &&
         request.resource.data.email is string && request.resource.data.email.size() <= 254 &&

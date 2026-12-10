@@ -1,3 +1,4 @@
+import FirebaseFirestore
 import SwiftUI
 
 struct ContentView: View {
@@ -20,6 +21,7 @@ struct ContentView: View {
     @AppStorage(FirstRunTip.Topic.welcome.storageKey) private var dismissedWelcome = false
     @AppStorage("profilePhoto") private var profilePhoto = Data()
     @AppStorage("profilePhotoOwner") private var profilePhotoOwner = ""
+    @AppStorage("tripProfileStatuses") private var profileStatuses = Data()
 
     private var trips: [SkiTrip] {
         let decoded = (try? JSONDecoder().decode([SkiTrip].self, from: savedTrips)) ?? []
@@ -210,7 +212,8 @@ struct ContentView: View {
             guard let sync = memberProfileSync, let store = account.sharedTripStore,
                   sync.userID == store.userID else { return }
             if !sync.photo.isEmpty, profilePhotoOwner.isEmpty { profilePhotoOwner = store.userID }
-            await store.syncMemberProfile(tripIDs: sync.tripIDs, photo: sync.photo, canRemovePhoto: sync.canRemovePhoto)
+            await store.syncMemberProfile(tripIDs: sync.tripIDs, photo: sync.photo, canRemovePhoto: sync.canRemovePhoto,
+                                          profileStatus: sync.profileStatus)
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             today = Calendar.current.startOfDay(for: .now)
@@ -268,6 +271,7 @@ struct ContentView: View {
         let tripIDs: [String]
         let photo: Data
         let canRemovePhoto: Bool
+        let profileStatus: String?
     }
 
     private var memberProfileSync: MemberProfileSync? {
@@ -276,7 +280,8 @@ struct ContentView: View {
         let ownsPhoto = profilePhotoOwner == store.userID
         return MemberProfileSync(userID: store.userID, displayName: store.displayName, tripIDs: ids,
                                  photo: ownsPhoto || profilePhotoOwner.isEmpty ? profilePhoto : Data(),
-                                 canRemovePhoto: ownsPhoto && profilePhoto.isEmpty)
+                                 canRemovePhoto: ownsPhoto && profilePhoto.isEmpty,
+                                 profileStatus: savedProfileStatus(for: store.userID, in: profileStatuses))
     }
 
     private func openCreatedTrip() {
@@ -305,7 +310,21 @@ struct ContentView: View {
     private func upcomingTripContent(_ trip: SkiTrip, expanded: Bool, sharedMemberCount: Int?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             NavigationLink(value: TripDestination(id: trip.id)) {
-                tripPreview(trip, expanded: expanded, sharedMemberCount: sharedMemberCount)
+                tripPreview(trip, expanded: expanded, sharedMemberCount: sharedMemberCount, showsParticipantCount: true)
+            }
+            if let shared = sharedFeed.trips.first(where: { $0.previewID == trip.id }),
+               let store = account.sharedTripStore {
+                if expanded {
+                    HomeFeaturedSharedTripDetails(tripID: shared.id, store: store)
+                        .id("\(store.userID)/\(shared.id)")
+                } else {
+                    HomeTripAvatars(tripID: shared.id, store: store)
+                        .id(store.userID)
+                }
+            } else if expanded {
+                LodgingDoorCodeLabel(code: trip.lodging?.doorCode)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             tripRole(for: trip.id, showsRSVPReminder: true)
             if let shared = sharedFeed.trips.first(where: { $0.previewID == trip.id }),
@@ -344,7 +363,7 @@ struct ContentView: View {
         }
     }
 
-    private func tripPreview(_ trip: SkiTrip, expanded: Bool, sharedMemberCount: Int?) -> some View {
+    private func tripPreview(_ trip: SkiTrip, expanded: Bool, sharedMemberCount: Int?, showsParticipantCount: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: expanded ? 8 : 5) {
             Text(trip.name)
                 .font(PeakTheme.display(expanded ? .title3 : .headline, weight: .bold))
@@ -354,18 +373,14 @@ struct ContentView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
+            if showsParticipantCount {
+                Label("\(sharedMemberCount ?? (1 + (trip.participants?.count ?? 0))) participants", systemImage: "person.2")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label {
-                        if let sharedMemberCount {
-                            Text("\(sharedMemberCount) participants")
-                        } else {
-                            Text("\(trip.goingCount) going")
-                        }
-                    } icon: {
-                        Image(systemName: "person.2")
-                    }
-
                     if let lodging = trip.lodging {
                         Label(lodging.name, systemImage: "bed.double")
                     }
@@ -410,6 +425,37 @@ struct ContentView: View {
             return true
         } catch {
             return false
+        }
+    }
+}
+
+private struct HomeFeaturedSharedTripDetails: View {
+    let tripID: String
+    let store: SharedTripStore
+
+    @State private var code: String?
+    @State private var listener: ListenerRegistration?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HomeTripAvatars(tripID: tripID, store: store)
+            if let code {
+                LodgingDoorCodeLabel(code: code)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear {
+            listener?.remove()
+            listener = store.watchPlanning(tripID: tripID) { result in
+                Task { @MainActor in
+                    code = (try? result.get())?.lodging?.doorCode
+                }
+            }
+        }
+        .onDisappear {
+            listener?.remove()
+            listener = nil
         }
     }
 }

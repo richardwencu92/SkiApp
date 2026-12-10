@@ -60,6 +60,7 @@ struct SharedTripMember: Codable, Identifiable {
     var skiingLevel: String? = nil
     var snowboardingLevel: String? = nil
     var photoThumbnail: Data? = nil
+    var profileStatus: String? = nil
 }
 
 enum TripInviteCode {
@@ -144,6 +145,55 @@ struct SharedTripStore {
                 return try (snapshot?.documents ?? []).map { try $0.data(as: SharedTrip.self) }
                     .sorted { $0.startDate < $1.startDate }
             })
+        }
+    }
+
+    func watchCommunalItems(tripID: String, onChange: @escaping (Result<[CommunalItem], Error>) -> Void) -> ListenerRegistration {
+        trips.document(tripID).collection("communalItems").addSnapshotListener { snapshot, error in
+            onChange(Result {
+                if let error { throw error }
+                return try (snapshot?.documents ?? []).map { try $0.data(as: CommunalItem.self) }
+                    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            })
+        }
+    }
+
+    func saveCommunalItem(_ change: CommunalItemChange, tripID: String) async throws {
+        let items = trips.document(tripID).collection("communalItems")
+        switch change {
+        case .add(let item):
+            try await items.document(item.id).setData(Firestore.Encoder().encode(item))
+        case .edit(let item, let original):
+            if item.name != original.name {
+                try await items.document(item.id).updateData(["name": item.name])
+            }
+        case .remove(let id):
+            try await items.document(id).delete()
+        }
+    }
+
+    func watchExpenses(tripID: String, onChange: @escaping (Result<[TripExpense], Error>) -> Void) -> ListenerRegistration {
+        trips.document(tripID).collection("expenses").addSnapshotListener { snapshot, error in
+            onChange(Result {
+                if let error { throw error }
+                return try (snapshot?.documents ?? []).map { try $0.data(as: TripExpense.self) }
+            })
+        }
+    }
+
+    func saveExpense(_ expense: TripExpense, tripID: String, change: TripExpenseChange) async throws {
+        let ref = trips.document(tripID).collection("expenses").document(expense.id)
+        switch change {
+        case .add:
+            try await ref.setData(Firestore.Encoder().encode(expense))
+        case .edit:
+            try await ref.updateData([
+                "title": expense.title, "cents": expense.cents,
+                "splitIDs": expense.splitIDs,
+                "category": (expense.category ?? .other).rawValue,
+            ])
+        case .remove:
+            try await ref.delete()
         }
     }
 
@@ -258,12 +308,17 @@ struct SharedTripStore {
     }
 
     func leave(tripID: String) async throws {
-        let uid = userID
+        try await removeMember(tripID: tripID, memberID: userID)
+    }
+
+    private func removeMember(tripID: String, memberID uid: String) async throws {
         let trip = trips.document(tripID)
         let member = trip.collection("members").document(uid)
         let planning = planningDocument(tripID)
         _ = try await db.runTransaction { transaction, errorPointer in
             do {
+                let snapshot = try transaction.getDocument(trip)
+                guard (snapshot.get("memberIDs") as? [String])?.contains(uid) == true else { return nil }
                 let hasPlanning = try transaction.getDocument(planning).exists
                 if hasPlanning {
                     var changes: [AnyHashable: Any] = [
@@ -350,11 +405,15 @@ struct SharedTripStore {
     }
 
     func setRSVP(_ status: SharedRSVP, tripID: String, memberID: String) async throws {
+        if status == .declined {
+            try await removeMember(tripID: tripID, memberID: memberID)
+            return
+        }
         try await trips.document(tripID).collection("members").document(memberID)
             .updateData(["status": status.rawValue])
     }
 
-    func syncMemberProfile(tripIDs: [String], photo: Data, canRemovePhoto: Bool) async {
+    func syncMemberProfile(tripIDs: [String], photo: Data, canRemovePhoto: Bool, profileStatus: String?) async {
         let thumbnail = Self.makeProfileThumbnail(photo)
         for id in tripIDs {
             guard !Task.isCancelled else { return }
@@ -370,7 +429,12 @@ struct SharedTripStore {
                 } else if canRemovePhoto, previousPhoto != nil {
                     changes["photoThumbnail"] = FieldValue.delete()
                 }
-                if !changes.isEmpty { try await ref.updateData(changes) }
+                if let profileStatus, (member.get("profileStatus") as? String ?? "") != profileStatus {
+                    let value: Any = profileStatus.isEmpty ? FieldValue.delete() : profileStatus
+                    // A rejected status update should not prevent name and photo updates.
+                    try? await ref.updateData(["profileStatus": value])
+                }
+                if !Task.isCancelled, !changes.isEmpty { try await ref.updateData(changes) }
             } catch {
                 // A trip can be removed while its member profiles are syncing.
                 continue

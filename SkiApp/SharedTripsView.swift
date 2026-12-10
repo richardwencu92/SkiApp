@@ -129,6 +129,7 @@ struct SharedTripDetail: View {
     let store: SharedTripStore
     @Environment(\.locale) private var locale
     @State private var creatingTextInvite = false
+    @State private var choosingInviteContact = false
     @State private var textInvite: InviteTextDraft?
     @State private var textInviteError = false
     @State private var inviteCopied = false
@@ -141,18 +142,24 @@ struct SharedTripDetail: View {
     @State private var confirmingRemoval = false
     @State private var removingTrip = false
     @State private var removalError = false
+    @State private var participantToRemove: SharedTripMember?
+    @State private var removingParticipant = false
     @State private var selectedSection: TripSection
     @State private var planning = SharedTripPlanning()
     @State private var planningListener: ListenerRegistration?
     @State private var planningLoaded = false
+    @State private var communalItems: [CommunalItem]?
+    @State private var communalListener: ListenerRegistration?
+    @State private var communalLoadFailed = false
     @State private var planningLoadFailed = false
     @State private var savingPlanning = false
     @State private var confirmingFinalization = false
     @State private var finalizingCosts = false
     @State private var finalizationError = false
     @State private var planningError = false
-    @AppStorage("profilePhoto") private var profilePhoto = Data()
-    @AppStorage("profilePhotoOwner") private var profilePhotoOwner = ""
+    @AppStorage("tripProfileStatuses") private var profileStatuses = Data()
+    @AppStorage("profilePhoto") private var communalProfilePhoto = Data()
+    @AppStorage("profilePhotoOwner") private var communalProfilePhotoOwner = ""
     @AppStorage("profileSkiingLevel") private var skiingLevel: String?
     @AppStorage("profileSnowboardingLevel") private var snowboardingLevel: String?
 
@@ -169,6 +176,7 @@ struct SharedTripDetail: View {
         _selectedSection = State(initialValue: initialSection)
     }
 
+    private var canInvite: Bool { trip.memberIDs.contains(store.userID) }
     private var isOrganizer: Bool { store.userID == trip.organizerID }
     private var removalTitle: LocalizedStringKey { isOrganizer ? "Delete Trip" : "Leave Trip" }
 
@@ -176,6 +184,14 @@ struct SharedTripDetail: View {
         Group {
             if selectedSection == .event {
                 eventPage
+            } else if selectedSection == .expenses {
+                SharedTripExpensesView(
+                    trip: trip, members: members, store: store,
+                    tripCharges: planningLoaded ? planning.expenseCharges(for: trip) : nil,
+                    personalCost: personalExpenseCost
+                ) {
+                    expenseActions
+                }
             } else if planningLoadFailed {
                 ContentUnavailableView {
                     Label("Couldn’t Load Trip Plans", systemImage: "wifi.exclamationmark")
@@ -220,9 +236,12 @@ struct SharedTripDetail: View {
         }
         .sheet(isPresented: $isEditing) { SharedTripForm(store: store, trip: trip) }
         .sheet(isPresented: $isInviting) { TripCodeForm(store: store, trip: trip) }
+        .inviteContactPicker(isPresented: $choosingInviteContact) { number in
+            Task { await createTextInvite(recipient: number) }
+        }
         .sheet(item: $textInvite) { invite in
             if InviteMessageComposer.canSendText {
-                InviteMessageComposer(message: invite.message)
+                InviteMessageComposer(message: invite.message, recipient: invite.recipient)
                     .ignoresSafeArea()
             } else {
                 NavigationStack {
@@ -288,6 +307,15 @@ struct SharedTripDetail: View {
         .alert(isOrganizer ? Text("Couldn’t Delete Trip") : Text("Couldn’t Leave Trip"), isPresented: $removalError) {
             Button("OK", role: .cancel) {}
         }
+        .alert("Remove Participant?", isPresented: Binding(
+            get: { participantToRemove != nil },
+            set: { if !$0 { participantToRemove = nil } }
+        ), presenting: participantToRemove) { member in
+            Button("Remove", role: .destructive) { updateRSVP(.declined, for: member) }
+            Button("Cancel", role: .cancel) {}
+        } message: { member in
+            Text("\(member.name) will be removed from the trip.")
+        }
         .onAppear(perform: startListeners)
         .task(id: [skiingLevel, snowboardingLevel]) {
             try? await store.updateSportProfile(tripID: trip.id, skiing: skiingLevel, snowboarding: snowboardingLevel)
@@ -305,22 +333,19 @@ struct SharedTripDetail: View {
         let data = current.tripViewData(trip, members: members, userID: store.userID, displayName: store.displayName)
         let access = SharedPlanningAccess(
             isOrganizer: isOrganizer,
+            ownsLodging: current.lodging?.ownerID == store.userID,
+            userID: store.userID,
             ownedRentalIDs: Set((current.cars[store.userID] ?? []).map(\.id)),
             lockedRentalDrivers: current.rentalDrivers(members: members, userID: store.userID, displayName: store.displayName),
             rentalDriverIDs: Set(current.driverUserIDs.map(SharedTripPlanning.personID)),
+            payerOptions: members.filter { trip.memberIDs.contains($0.id) },
             displayName: store.displayName
         )
         return Group {
             switch selectedSection {
-            case .event:
+            case .event, .expenses:
                 EmptyView()
             case .travel:
-                TripTravelView(trip: data, onDelete: { person in
-                    saveFlights(nil, for: person, baseline: current)
-                }) { person, flights in
-                    saveFlights(flights, for: person, baseline: current)
-                }
-            case .rentalCar:
                 TripRentalCarView(trip: data) { rentals in
                     var updated = current
                     updated.reviseCars(rentals, userID: store.userID, memberIDs: trip.memberIDs, isOrganizer: isOrganizer)
@@ -328,27 +353,62 @@ struct SharedTripDetail: View {
                     let newCount = updated.cars[store.userID]?.count ?? 0
                     guard newCount <= max(1, existingCount) else { return false }
                     return savePlanning(current) { $0 = updated }
+                } flights: {
+                    TripTravelView(trip: data, onDelete: { person in
+                        saveFlights(nil, for: person, baseline: current)
+                    }) { person, flights in
+                        saveFlights(flights, for: person, baseline: current)
+                    }
                 }
             case .lodging:
                 TripLodgingView(trip: data) { lodging in
-                    guard lodging != nil || isOrganizer else { return false }
+                    guard lodging != nil || isOrganizer || access.ownsLodging else { return false }
                     return savePlanning(current) {
                         $0.reviseLodging(lodging, userID: store.userID, memberIDs: trip.memberIDs, isOrganizer: isOrganizer)
                     }
                 }
             case .gear:
-                TripGearView(trip: data, checklistKey: "\(trip.id).\(store.userID)") { offers in
-                    savePlanning(current) {
-                        $0.reviseGear(offers, userID: store.userID, memberIDs: trip.memberIDs, isOrganizer: isOrganizer)
-                    }
-                }
-                .onAppear {
-                    let key = TripHomeReminder.storageKey(tripID: trip.id, userID: store.userID)
-                    TripHomeReminder.clear(TripHomeReminder.gear.rawValue, key: key)
-                }
+                gearPage(data: data, baseline: current)
             }
         }
         .environment(\.sharedPlanningAccess, access)
+    }
+
+    private func gearPage(data: SkiTrip, baseline: SharedTripPlanning) -> some View {
+        TripGearView(
+            trip: data,
+            checklistKey: "\(trip.id).\(store.userID)",
+            onSaveOffers: { offers in
+                savePlanning(baseline) {
+                    $0.reviseGear(offers, userID: store.userID, memberIDs: trip.memberIDs, isOrganizer: isOrganizer)
+                }
+            },
+            communal: { communalSection }
+        )
+        .onAppear {
+            watchCommunalItems()
+            let key = TripHomeReminder.storageKey(tripID: trip.id, userID: store.userID)
+            TripHomeReminder.clear(TripHomeReminder.gear.rawValue, key: key)
+        }
+        .onDisappear {
+            communalListener?.remove()
+            communalListener = nil
+        }
+    }
+
+    private var communalSection: CommunalItemsSection {
+        let retry: (() -> Void)? = communalLoadFailed ? { watchCommunalItems() } : nil
+        let contributors = members.map {
+            CommunalItemContributor(id: $0.id, name: $0.name, photo: $0.photoThumbnail ?? Data())
+        }
+        let localPhoto = communalProfilePhotoOwner.isEmpty || communalProfilePhotoOwner == store.userID
+        let photo = localPhoto && !communalProfilePhoto.isEmpty
+            ? communalProfilePhoto
+            : members.first { $0.id == store.userID }?.photoThumbnail ?? Data()
+        let contributor = CommunalItemContributor(id: store.userID, name: store.displayName, photo: photo)
+        return CommunalItemsSection(items: communalItems, contributor: contributor, contributors: contributors, retry: retry) { change in
+            try await store.saveCommunalItem(change, tripID: trip.id)
+        }
     }
 
     @ViewBuilder
@@ -374,13 +434,15 @@ struct SharedTripDetail: View {
     }
 
     private func memberAvatar(_ member: SharedTripMember) -> some View {
-        let isCurrentUser = member.id == store.userID
-        let canUseLocalPhoto = isCurrentUser && (profilePhotoOwner.isEmpty || profilePhotoOwner == store.userID)
-        return ProfileAvatar(
-            photoData: canUseLocalPhoto && !profilePhoto.isEmpty ? profilePhoto : (member.photoThumbnail ?? Data()),
-            size: 32,
-            name: isCurrentUser ? store.displayName : member.name
-        )
+        SharedMemberAvatar(member: member, store: store, size: 32)
+    }
+
+    private func profileStatus(for member: SharedTripMember) -> String? {
+        if member.id == store.userID,
+           let localStatus = savedProfileStatus(for: member.id, in: profileStatuses) {
+            return localStatus
+        }
+        return member.profileStatus
     }
 
     private var eventPage: some View {
@@ -407,28 +469,6 @@ struct SharedTripDetail: View {
                         Text("No limit")
                     }
                 }
-                if planningLoaded || trip.finalizedCosts != nil {
-                    let enteredCosts = [planning.lodging?.costCents] + planning.rentals.map(\.costCents)
-                    TripCostSummary(
-                        costs: trip.finalizedCosts?.costs ?? enteredCosts,
-                        capacity: trip.capacity,
-                        finalizedCount: trip.finalizedCosts?.participantCount,
-                        canFinalize: isOrganizer && !finalizingCosts && !savingPlanning && enteredCosts.contains { $0 != nil },
-                        onFinalize: { confirmingFinalization = true },
-                        personalSkiCost: personalSkiCosts.estimate(
-                            days: PersonalSkiCosts.skiDays(from: trip.startDate, to: trip.endDate),
-                            resort: trip.resort,
-                            excludingRentalGear: TripGearOffer.borrowedMask(
-                                for: SharedTripPlanning.personID(store.userID), in: planning.offers, locale: locale
-                            )
-                        ),
-                        isCompact: true,
-                        emptyMessage: "Cost will be calculated from car, lodging, gear rentals, and lift tickets."
-                    )
-                    .environment(\.sharedPlanningAccess, SharedPlanningAccess(
-                        isOrganizer: isOrganizer, ownedRentalIDs: [], displayName: store.displayName
-                    ))
-                }
                 if !trip.notes.isEmpty { Text(trip.notes) }
                 AddTripToCalendarButton(trip: trip.preview)
                 ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
@@ -439,15 +479,14 @@ struct SharedTripDetail: View {
                     LabeledContent {
                         if member.id != trip.organizerID && (isOrganizer || member.id == store.userID) {
                             SharedRSVPMenu(status: member.status) { status in
-                                if status == .declined && !isOrganizer {
-                                    confirmingRemoval = true
+                                if status == .declined {
+                                    if isOrganizer { participantToRemove = member }
+                                    else { confirmingRemoval = true }
                                 } else {
-                                    Task {
-                                        do { try await store.setRSVP(status, tripID: trip.id, memberID: member.id) }
-                                        catch { self.error = error.localizedDescription }
-                                    }
+                                    updateRSVP(status, for: member)
                                 }
                             }
+                            .disabled(removingParticipant)
                         } else {
                             Text(LocalizedStringKey(member.id == trip.organizerID ? "Host" : member.status.title))
                         }
@@ -455,24 +494,31 @@ struct SharedTripDetail: View {
                         HStack(spacing: 8) {
                             memberAvatar(member)
                                 .accessibilityHidden(true)
-                            ParticipantSportBadge(
-                                name: member.id == store.userID ? store.displayName : member.name,
-                                skiing: SkiLevel(rawValue: member.skiingLevel ?? ""),
-                                snowboarding: SkiLevel(rawValue: member.snowboardingLevel ?? ""),
-                                legacyLevel: nil,
-                                allowsEditing: member.id == store.userID
-                            ) { ProfileSettingsView() }
+                            VStack(alignment: .leading, spacing: 4) {
+                                ParticipantSportBadge(
+                                    name: member.id == store.userID ? store.displayName : member.name,
+                                    skiing: SkiLevel(rawValue: member.skiingLevel ?? ""),
+                                    snowboarding: SkiLevel(rawValue: member.snowboardingLevel ?? ""),
+                                    legacyLevel: nil,
+                                    allowsEditing: member.id == store.userID
+                                ) { ProfileSettingsView() }
+                                ProfileStatusBubble(status: profileStatus(for: member))
+                            }
                         }
                     }
                 }
             }
 
             Section {
-                if isOrganizer {
+                if canInvite {
                     Button("Invite by Email", systemImage: "envelope") { isInviting = true }
                         .disabled(creatingTextInvite)
                     Button("Invite by Text", systemImage: "message") {
-                        Task { await createTextInvite() }
+                        if InviteMessageComposer.canSendText {
+                            choosingInviteContact = true
+                        } else {
+                            Task { await createTextInvite() }
+                        }
                     }
                     .disabled(creatingTextInvite)
                     Button("Copy Invite Link", systemImage: "doc.on.doc") {
@@ -499,6 +545,26 @@ struct SharedTripDetail: View {
         .peakTripList()
     }
 
+    private var personalExpenseCost: Decimal {
+        personalSkiCosts.estimate(
+            days: PersonalSkiCosts.skiDays(from: trip.startDate, to: trip.endDate),
+            resort: trip.resort,
+            excludingRentalGear: TripGearOffer.borrowedMask(
+                for: SharedTripPlanning.personID(store.userID), in: planning.offers, locale: locale
+            )
+        )
+    }
+
+    @ViewBuilder
+    private var expenseActions: some View {
+        if isOrganizer, planningLoaded, !savingPlanning, !finalizingCosts,
+           planning.lodging?.costCents != nil || planning.rentals.contains(where: { $0.costCents != nil }) {
+            Button(trip.finalizedCosts == nil ? "Finalize Costs" : "Update Finalized Costs") {
+                confirmingFinalization = true
+            }
+        }
+    }
+
     private func finalizeCosts() async {
         guard isOrganizer, !finalizingCosts else { return }
         finalizingCosts = true
@@ -507,6 +573,18 @@ struct SharedTripDetail: View {
             try await store.finalizeCosts(tripID: trip.id)
         } catch {
             finalizationError = true
+        }
+    }
+
+    private func updateRSVP(_ status: SharedRSVP, for member: SharedTripMember) {
+        if status == .declined { removingParticipant = true }
+        Task {
+            defer { if status == .declined { removingParticipant = false } }
+            do {
+                try await store.setRSVP(status, tripID: trip.id, memberID: member.id)
+            } catch {
+                self.error = error.localizedDescription
+            }
         }
     }
 
@@ -525,8 +603,8 @@ struct SharedTripDetail: View {
         }
     }
 
-    private func createTextInvite(copyToClipboard: Bool = false) async {
-        guard isOrganizer, !creatingTextInvite else { return }
+    private func createTextInvite(copyToClipboard: Bool = false, recipient: String? = nil) async {
+        guard canInvite, !creatingTextInvite else { return }
         creatingTextInvite = true
         defer { creatingTextInvite = false }
         do {
@@ -536,10 +614,26 @@ struct SharedTripDetail: View {
                 UIPasteboard.general.string = message
                 inviteCopied = true
             } else {
-                textInvite = InviteTextDraft(code: code, message: message)
+                textInvite = InviteTextDraft(code: code, message: message, recipient: recipient)
             }
         } catch {
             textInviteError = true
+        }
+    }
+
+    private func watchCommunalItems() {
+        communalListener?.remove()
+        communalLoadFailed = false
+        communalListener = store.watchCommunalItems(tripID: trip.id) { result in
+            Task { @MainActor in
+                switch result {
+                case .success(let items):
+                    communalItems = items
+                    communalLoadFailed = false
+                case .failure:
+                    communalLoadFailed = true
+                }
+            }
         }
     }
 
@@ -574,7 +668,11 @@ struct SharedTripDetail: View {
     private func saveFlights(_ flights: TripFlights?, for person: UUID, baseline: SharedTripPlanning) -> Bool {
         guard let uid = trip.memberIDs.first(where: { SharedTripPlanning.personID($0) == person }),
               isOrganizer || uid == store.userID else { return false }
-        return savePlanning(baseline) { $0.flights[uid] = flights }
+        let existing = baseline.flights[uid]
+        guard isOrganizer || (existing?.ownerID ?? uid) == store.userID else { return false }
+        var updated = flights
+        updated?.ownerID = existing == nil ? store.userID : existing?.ownerID
+        return savePlanning(baseline) { $0.flights[uid] = updated }
     }
 
     private func savePlanning(_ baseline: SharedTripPlanning, change: (inout SharedTripPlanning) -> Void) -> Bool {
@@ -726,6 +824,7 @@ private struct TripCodeForm: View {
     @State private var createdCode: String?
     @State private var copiedCode = false
     @State private var textDraft: InviteTextDraft?
+    @State private var choosingTextContact = false
     @State private var deliveryError: LocalizedStringKey?
     @State private var working = false
     @State private var error: String?
@@ -766,7 +865,7 @@ private struct TripCodeForm: View {
                             deliveryError = "Text messaging is unavailable on this device. You can still copy or share the invite code."
                             return
                         }
-                        textDraft = InviteTextDraft(code: createdCode, message: message)
+                        choosingTextContact = true
                     }
                     ShareLink(item: message) {
                         Label("Share Invite Code", systemImage: "square.and.arrow.up")
@@ -812,8 +911,12 @@ private struct TripCodeForm: View {
                     Button("Done") { dismiss() }.disabled(working)
                 }
             }
+            .inviteContactPicker(isPresented: $choosingTextContact) { number in
+                guard let trip, let createdCode else { return }
+                textDraft = InviteTextDraft(code: createdCode, message: inviteMessage(trip: trip, code: createdCode), recipient: number)
+            }
             .sheet(item: $textDraft) { draft in
-                InviteMessageComposer(message: draft.message)
+                InviteMessageComposer(message: draft.message, recipient: draft.recipient)
                     .ignoresSafeArea()
             }
             .alert("Couldn’t Open Invite", isPresented: Binding(
@@ -967,6 +1070,7 @@ struct TripInviteJoinView: View {
 private struct InviteTextDraft: Identifiable {
     let code: String
     let message: String
+    let recipient: String?
 
     var id: String { code }
 }
@@ -1000,6 +1104,58 @@ struct SharedRSVPMenu: View {
             }
         }
         .accessibilityHint("Change RSVP")
+    }
+}
+
+struct HomeTripAvatars: View {
+    let tripID: String
+    let store: SharedTripStore
+
+    @State private var members: [SharedTripMember] = []
+    @State private var listener: ListenerRegistration?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(members.prefix(4)) { member in
+                SharedMemberAvatar(member: member, store: store, size: 26)
+            }
+            if members.count > 4 {
+                Text("+\(members.count - 4)")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .onAppear {
+            listener?.remove()
+            listener = store.watchMembers(tripID: tripID) { result in
+                Task { @MainActor in
+                    if case .success(let people) = result { members = people }
+                }
+            }
+        }
+        .onDisappear {
+            listener?.remove()
+            listener = nil
+        }
+    }
+}
+
+private struct SharedMemberAvatar: View {
+    let member: SharedTripMember
+    let store: SharedTripStore
+    let size: CGFloat
+    @AppStorage("profilePhoto") private var profilePhoto = Data()
+    @AppStorage("profilePhotoOwner") private var profilePhotoOwner = ""
+
+    var body: some View {
+        let isCurrentUser = member.id == store.userID
+        let canUseLocalPhoto = isCurrentUser && (profilePhotoOwner.isEmpty || profilePhotoOwner == store.userID)
+        ProfileAvatar(
+            photoData: canUseLocalPhoto && !profilePhoto.isEmpty ? profilePhoto : (member.photoThumbnail ?? Data()),
+            size: size,
+            name: isCurrentUser ? store.displayName : member.name
+        )
     }
 }
 

@@ -477,3 +477,24 @@
 "Clear Time" = "Borrar hora";
 
 "Lodging Photo" = "Foto del alojamiento";
+
+"Paid by" = "Pagado por";
+
+"Estimated Reimbursements" = "Reembolsos estimados";
+
+"%@ owes you" = "%@ te debe";
+
+"You owe %@" = "Le debes a %@";
+
+"Lodging Owner" = "Responsable del alojamiento";
+
+"Remove Gear Offer" = "Retirar oferta de equipo";
+
+"Remove Gear Offer?" = "¿Retirar oferta de equipo?";
+
+"Profile Status" = "Estado del perfil";
+
+"An optional message shown on your trips." = "Un mensaje opcional que se muestra en tus viajes.";
+
+"Flights" = "Vuelos";
+"Expenses" = "Gastos";

@@ -13,6 +13,8 @@ struct SkiTrip: Codable, Identifiable {
     var rentals: [TripRental]?
     var lodging: TripLodging?
     var gearOffers: [TripGearOffer]?
+    var communalItems: [CommunalItem]?
+    var expenses: [TripExpense]?
 
     var isBreckenridge: Bool {
         let resort = resort.lowercased().split { !$0.isLetter }
@@ -90,6 +92,7 @@ enum SkiLevel: String, Codable, CaseIterable {
 struct TripFlights: Codable {
     var arrival: TripFlight
     var departure: TripFlight
+    var ownerID: String?
 }
 
 struct TripFlight: Codable, Equatable {
@@ -122,16 +125,20 @@ struct TripRental: Codable, Identifiable {
     var isSample = false
     var passengerIDs: [UUID]?
     var costCents: Int64?
+    var payerID: String?
 }
 
 struct TripLodging: Codable {
+    var ownerID: String?
     var name = ""
     var address = ""
+    var doorCode: String?
     var checkIn: Date
     var checkout: Date
     var notes = ""
     var rooms: [TripRoom]?
     var costCents: Int64?
+    var payerID: String?
     var parkingSpots: Int?
     var isSkiInSkiOut: Bool?
     var checkInTime: String?

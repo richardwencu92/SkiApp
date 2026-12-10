@@ -10,6 +10,7 @@ struct TripGearList<Checklist: View>: View {
     @EnvironmentObject private var account: GoogleAccount
     @State private var editor: GearOfferEditor?
     @State private var showSaveError = false
+    @State private var offerToDelete: TripGearOffer?
     @AppStorage(FirstRunTip.Topic.gearShare.storageKey) private var dismissedGearShareTip = false
 
     private var offers: [TripGearOffer] { trip.gearOffers ?? [] }
@@ -26,7 +27,7 @@ struct TripGearList<Checklist: View>: View {
         }
         .peakTripList()
         .sheet(item: $editor) { editor in
-            GearOfferForm(people: people.filter { canManage($0.id) }, defaultLender: trip.id, existing: editor.offer, locale: locale) { offer in
+            GearOfferForm(people: people.filter { access == nil ? canManage($0.id) : $0.id == trip.id }, defaultLender: trip.id, existing: editor.offer, locale: locale) { offer in
                 guard let existing = editor.offer else { return onSave(offers + [offer]) }
                 guard let index = offers.firstIndex(where: { $0.id == existing.id }),
                       canManage(offers[index].offeredBy) else { return false }
@@ -40,6 +41,15 @@ struct TripGearList<Checklist: View>: View {
         }
         .alert("Couldn’t Update Gear Reservation", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
+        }
+        .alert("Remove Gear Offer?", isPresented: Binding(
+            get: { offerToDelete != nil }, set: { if !$0 { offerToDelete = nil } }
+        ), presenting: offerToDelete) { offer in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove Gear Offer", role: .destructive) {
+                guard let current = offers.first(where: { $0.id == offer.id }), canManage(current.offeredBy) else { return }
+                showSaveError = !onSave(offers.filter { $0.id != current.id })
+            }
         }
     }
 
@@ -90,6 +100,10 @@ struct TripGearList<Checklist: View>: View {
             if access != nil && canManage(offer.offeredBy) {
                 Button("Edit Gear Offer", systemImage: "pencil") {
                     editor = GearOfferEditor(offer: offer)
+                }
+                .buttonStyle(.borderless)
+                Button("Remove Gear Offer", systemImage: "trash", role: .destructive) {
+                    offerToDelete = offer
                 }
                 .buttonStyle(.borderless)
             }

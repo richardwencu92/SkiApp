@@ -3,9 +3,9 @@ import SwiftUI
 enum TripSection: String, CaseIterable, Identifiable {
     case event = "Event"
     case travel = "Travel"
-    case rentalCar = "Car"
     case lodging = "Lodging"
     case gear = "Gear"
+    case expenses = "Expenses"
 
     var id: Self { self }
 
@@ -13,9 +13,9 @@ enum TripSection: String, CaseIterable, Identifiable {
         switch self {
         case .event: "calendar"
         case .travel: "airplane"
-        case .rentalCar: "car"
         case .lodging: "bed.double"
         case .gear: "checklist"
+        case .expenses: "receipt"
         }
     }
 }
@@ -66,9 +66,12 @@ struct TripSectionSelector: View {
 
 struct SharedPlanningAccess {
     let isOrganizer: Bool
+    var ownsLodging = false
+    var userID: String? = nil
     let ownedRentalIDs: Set<UUID>
     var lockedRentalDrivers: [UUID: String] = [:]
     var rentalDriverIDs: Set<UUID> = []
+    var payerOptions: [SharedTripMember] = []
     let displayName: String
 }
 
@@ -86,15 +89,18 @@ extension EnvironmentValues {
 struct TripGearView: View {
     let trip: SkiTrip
     let onSaveOffers: ([TripGearOffer]) -> Bool
+    let communal: () -> CommunalItemsSection
     @Environment(\.locale) private var locale
     @AppStorage private var packedGear: Int
     private var personalSkiCosts: PersonalSkiCosts
     @State private var editingDayTicket = false
     @State private var dayTicketInput = ""
 
-    init(trip: SkiTrip, checklistKey: String? = nil, onSaveOffers: @escaping ([TripGearOffer]) -> Bool) {
+    init(trip: SkiTrip, checklistKey: String? = nil, onSaveOffers: @escaping ([TripGearOffer]) -> Bool,
+         communal: @escaping () -> CommunalItemsSection) {
         self.trip = trip
         self.onSaveOffers = onSaveOffers
+        self.communal = communal
         let key = checklistKey ?? trip.id.uuidString
         personalSkiCosts = PersonalSkiCosts(checklistKey: key)
         _packedGear = AppStorage(wrappedValue: 0, "packedGear.\(key)")
@@ -156,6 +162,8 @@ struct TripGearView: View {
                 checklistRow(.pass)
                 blackoutNotice
             }
+
+            communal()
 
             if personalSkiCosts.rentalGear & ~borrowed != 0 || personalSkiCosts.liftPass == .dayPasses {
                 let days = PersonalSkiCosts.skiDays(from: trip.startDate, to: trip.endDate)

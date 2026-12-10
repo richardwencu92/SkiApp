@@ -1,8 +1,9 @@
 import SwiftUI
 
-struct TripRentalCarView: View {
+struct TripRentalCarView<Flights: View>: View {
     let trip: SkiTrip
     let onSave: ([TripRental]) -> Bool
+    @ViewBuilder let flights: () -> Flights
 
     @Environment(\.locale) private var locale
     @Environment(\.sharedPlanningAccess) private var access
@@ -75,6 +76,7 @@ struct TripRentalCarView: View {
                 capacity: trip.capacity,
                 finalizedCount: trip.finalizedCosts?.participantCount
             )
+            flights()
         }
         .peakTripList()
         .alert("Couldn’t Save Rental Cars", isPresented: $showAssignmentError) {
@@ -199,6 +201,7 @@ private struct TripRentalForm: View {
                     }
                 }
                 TripCostField(cost: $cost, locale: locale, isRequired: isNew)
+                TripPayerPicker(payerID: $draft.payerID, defaultPayer: "Driver")
                 Section("Equipment") {
                     Toggle("Ski rack", isOn: $draft.hasSkiRack)
                     Toggle("Snow Chains", isOn: Binding(

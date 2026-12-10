@@ -12,11 +12,13 @@ struct TripLodgingView: View {
     @State private var editor: Editor?
 
     private enum Editor: Hashable, Identifiable {
-        case lodging
+        case lodging(isNew: Bool)
         case room(LodgingRoomEditor)
 
         var id: Self { self }
     }
+
+    private var canManageLodging: Bool { access?.isOrganizer != false || access?.ownsLodging == true }
 
     var body: some View {
         Group {
@@ -34,6 +36,8 @@ struct TripLodgingView: View {
                             Label(lodging.address, systemImage: "mappin.and.ellipse")
                                 .textSelection(.enabled)
                         }
+                        LodgingDoorCodeLabel(code: lodging.doorCode)
+                            .textSelection(.enabled)
                         if lodging.isSkiInSkiOut == true {
                             Label("Ski-in/ski-out", systemImage: "figure.skiing.downhill")
                         }
@@ -84,32 +88,31 @@ struct TripLodgingView: View {
                 ContentUnavailableView {
                     Label("No lodging added", systemImage: "bed.double")
                 } actions: {
-                    if access?.isOrganizer != false {
-                        Button("Add Lodging") { editor = .lodging }
-                            .buttonStyle(PeakPanelButtonStyle())
-                    }
+                    Button("Add Lodging") { editor = .lodging(isNew: true) }
+                        .buttonStyle(PeakPanelButtonStyle())
                 }
                 .peakPageBackground()
             }
         }
         .toolbar {
-            if trip.lodging != nil && access?.isOrganizer != false {
+            if trip.lodging != nil && canManageLodging {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Edit") { editor = .lodging }
+                    Button("Edit") { editor = .lodging(isNew: false) }
                 }
             }
         }
         .sheet(item: $editor) { editor in
             Group {
                 switch editor {
-                case .lodging:
+                case .lodging(let isNew):
                     TripLodgingForm(
                         lodging: trip.lodging ?? TripLodging(checkIn: trip.startDate, checkout: trip.endDate),
                         locale: locale,
-                        isNew: trip.lodging == nil,
-                        onDelete: trip.lodging != nil && access?.isOrganizer != false ? { onSave(nil) } : nil
+                        isNew: isNew,
+                        onDelete: !isNew && canManageLodging ? { onSave(nil) } : nil
                     ) { lodging in
-                        onSave(lodging)
+                        guard isNew ? trip.lodging == nil : trip.lodging != nil && canManageLodging else { return false }
+                        return onSave(lodging)
                     }
                 case .room(let roomEditor):
                     roomForm(for: roomEditor)
@@ -139,7 +142,7 @@ struct TripLodgingView: View {
     }
 
     private func saveRoom(id: UUID?, name: String, counts: TripRoom.BedCounts?) -> Bool {
-        guard access?.isOrganizer != false, var lodging = trip.lodging else { return false }
+        guard canManageLodging, var lodging = trip.lodging else { return false }
         var rooms = lodging.rooms ?? []
         if let id {
             guard let index = rooms.firstIndex(where: { $0.id == id }) else { return false }
@@ -195,6 +198,8 @@ private struct TripLodgingForm: View {
         var lodging = draft
         lodging.name = lodging.name.trimmingCharacters(in: .whitespacesAndNewlines)
         lodging.address = lodging.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = lodging.doorCode?.trimmingCharacters(in: .whitespacesAndNewlines)
+        lodging.doorCode = code == "" ? nil : code
         lodging.notes = lodging.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         lodging.costCents = TripCost.cents(from: cost, locale: locale)
         return lodging
@@ -224,6 +229,10 @@ private struct TripLodgingForm: View {
                     TextField("Property name", text: $draft.name)
                         .peakInputBox()
                     LodgingAddressField(address: $draft.address)
+                    TextField("Door code (optional)", text: optionalText(\.doorCode))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .peakInputBox()
                     Toggle("Ski-in/ski-out", isOn: Binding(
                         get: { draft.isSkiInSkiOut == true },
                         set: { draft.isSkiInSkiOut = $0 }
@@ -243,11 +252,12 @@ private struct TripLodgingForm: View {
                         title: "Check-in and Check-out",
                         calendarTitle: "Stay Dates"
                     )
-                    TripTimeField(time: optionalTime(\.checkInTime), title: "Check-in time", allowsClear: true)
-                    TripTimeField(time: optionalTime(\.checkOutTime), title: "Checkout time", allowsClear: true)
+                    TripTimeField(time: optionalText(\.checkInTime), title: "Check-in time", allowsClear: true)
+                    TripTimeField(time: optionalText(\.checkOutTime), title: "Checkout time", allowsClear: true)
                 }
 
                 TripCostField(cost: $cost, locale: locale, isRequired: isNew)
+                TripPayerPicker(payerID: $draft.payerID, defaultPayer: "Lodging Owner")
 
                 Section("Notes") {
                     TextField("Parking, check-in instructions, or other details", text: $draft.notes, axis: .vertical)
@@ -298,7 +308,7 @@ private struct TripLodgingForm: View {
         }
     }
 
-    private func optionalTime(_ field: WritableKeyPath<TripLodging, String?>) -> Binding<String> {
+    private func optionalText(_ field: WritableKeyPath<TripLodging, String?>) -> Binding<String> {
         Binding(
             get: { draft[keyPath: field] ?? "" },
             set: { draft[keyPath: field] = $0.isEmpty ? nil : $0 }
@@ -421,5 +431,16 @@ private final class LodgingAddressSuggestions: NSObject, ObservableObject, MKLoc
 
     func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
         matches = []
+    }
+}
+
+
+struct LodgingDoorCodeLabel: View {
+    let code: String?
+
+    var body: some View {
+        if let code, !code.isEmpty {
+            Label("Door code: \(code)", systemImage: "key")
+        }
     }
 }

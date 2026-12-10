@@ -19,7 +19,7 @@ struct FirstRunTip: View {
             case .welcome: "Tap + to create a trip or join with an invite code."
             case .createTrip: "Pick a resort and dates, then set how many people can join, including you. You can invite friends after you create the trip."
             case .profile: "Add a display name, a photo, and your skiing or snowboarding level."
-            case .tripTabs: "Use the tabs below to add flights, coordinate rides, pick a room, and check your gear."
+            case .tripTabs: "Use Travel to coordinate rides and flights, and Expenses to split shared purchases."
             case .gearShare: "Tap Offer Gear to lend an item. Tap Claim Gear to reserve something to borrow."
             }
         }

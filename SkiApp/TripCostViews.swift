@@ -1,5 +1,26 @@
 import SwiftUI
 
+struct TripPayerPicker: View {
+    @Environment(\.sharedPlanningAccess) private var access
+    @Binding var payerID: String?
+    let defaultPayer: LocalizedStringKey
+
+    var body: some View {
+        if let options = access?.payerOptions, !options.isEmpty {
+            Picker("Paid by", selection: Binding(
+                get: { payerID.flatMap { id in options.contains { $0.id == id } ? id : nil } },
+                set: { payerID = $0 }
+            )) {
+                Text(defaultPayer).tag(nil as String?)
+                ForEach(options) { member in
+                    Text(verbatim: member.name).tag(Optional(member.id))
+                }
+            }
+            .pickerStyle(.menu)
+        }
+    }
+}
+
 struct FinalizedTripCosts: Codable {
     let participantCount: Int
     let lodgingCents: Int64?

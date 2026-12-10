@@ -1,7 +1,10 @@
+import FirebaseAuth
 import SwiftUI
 
 struct TripDetailView: View {
     @Environment(\.locale) private var locale
+    @AppStorage("profilePhoto") private var profilePhoto = Data()
+    @AppStorage("profilePhotoOwner") private var profilePhotoOwner = ""
     @AppStorage("profileSkiingLevel") private var profileSkiingLevel: String?
     @AppStorage("profileSnowboardingLevel") private var profileSnowboardingLevel: String?
     @EnvironmentObject private var account: GoogleAccount
@@ -14,9 +17,9 @@ struct TripDetailView: View {
     @State private var confirmDeletion = false
     @State private var showDeleteError = false
     @State private var showEditTrip = false
-    @State private var showParticipantCosts = false
     @State private var participantName = ""
     @State private var showSaveError = false
+    private var personalSkiCosts: PersonalSkiCosts
 
     init(
         trip: SkiTrip,
@@ -24,20 +27,12 @@ struct TripDetailView: View {
         onDeleteTrip: @escaping (SkiTrip.ID) -> Bool
     ) {
         _trip = State(initialValue: trip)
+        personalSkiCosts = PersonalSkiCosts(checklistKey: trip.id.uuidString)
         self.onSaveTrip = onSaveTrip
         self.onDeleteTrip = onDeleteTrip
     }
 
     private var participants: [TripParticipant] { trip.participants ?? [] }
-
-    private var totalCost: Decimal? {
-        let costs = [trip.lodging?.costCents] + (trip.rentals ?? []).map(\.costCents)
-        return TripCost.total(costs.compactMap { $0 })
-    }
-
-    private var individualCost: Decimal? {
-        totalCost.flatMap { TripCost.perPerson(total: $0, headcount: trip.capacity) }
-    }
 
     var body: some View {
         Group {
@@ -45,16 +40,52 @@ struct TripDetailView: View {
             case .event:
                 eventPage
             case .travel:
-                TripTravelView(trip: trip) { participantID, flights in
-                    var updated = trip
-                    updated.flights = (updated.flights ?? [:]).merging([participantID: flights]) { _, new in new }
-                    return persistTrip(updated)
-                }
-            case .rentalCar:
                 TripRentalCarView(trip: trip) { rentals in
                     var updated = trip
                     updated.rentals = rentals
                     return persistTrip(updated)
+                } flights: {
+                    TripTravelView(trip: trip) { participantID, flights in
+                        var updated = trip
+                        updated.flights = (updated.flights ?? [:]).merging([participantID: flights]) { _, new in new }
+                        return persistTrip(updated)
+                    }
+                }
+            case .expenses:
+                let organizer = ExpensePerson(id: trip.id.uuidString, name: account.effectiveDisplayName, going: true)
+                let people = [organizer] + participants.map {
+                    ExpensePerson(id: $0.id.uuidString, name: $0.name, going: $0.status == .going)
+                }
+                let tripCharges = ([trip.lodging?.costCents] + (trip.rentals ?? []).filter { !$0.isSample }.map(\.costCents))
+                    .compactMap { $0 }.map {
+                        TripReimbursements.Charge(cents: $0, payerID: organizer.id, splitIDs: people.map(\.id))
+                    }
+                TripExpensesView(
+                    expenses: trip.expenses ?? [], people: people, userID: organizer.id, isOrganizer: true,
+                    tripCharges: tripCharges,
+                    personalCost: personalSkiCosts.estimate(
+                        days: PersonalSkiCosts.skiDays(from: trip.startDate, to: trip.endDate),
+                        resort: trip.resort,
+                        excludingRentalGear: TripGearOffer.borrowedMask(for: trip.id, in: trip.gearOffers ?? [], locale: locale)
+                    )
+                ) { expense, change in
+                    var updated = trip
+                    var expenses = trip.expenses ?? []
+                    switch change {
+                    case .add:
+                        expenses.append(expense)
+                    case .edit:
+                        guard let index = expenses.firstIndex(where: { $0.id == expense.id }) else {
+                            throw TripCost.FinalizationError.unavailable
+                        }
+                        expenses[index] = expense
+                    case .remove:
+                        expenses.removeAll { $0.id == expense.id }
+                    }
+                    updated.expenses = expenses
+                    guard persistTrip(updated) else { throw TripCost.FinalizationError.unavailable }
+                } costs: {
+                    EmptyView()
                 }
             case .lodging:
                 TripLodgingView(trip: trip) { lodging in
@@ -67,6 +98,17 @@ struct TripDetailView: View {
                     var updated = trip
                     updated.gearOffers = offers
                     return persistTrip(updated)
+                } communal: {
+                    let id = account.user?.uid ?? trip.id.uuidString
+                    let photo = profilePhotoOwner.isEmpty || profilePhotoOwner == id ? profilePhoto : Data()
+                    let contributor = CommunalItemContributor(id: id, name: account.effectiveDisplayName, photo: photo)
+                    return CommunalItemsSection(items: trip.communalItems ?? [], contributor: contributor, contributors: []) { change in
+                        var updated = trip
+                        var items = updated.communalItems ?? []
+                        guard change.apply(to: &items) else { throw TripSaveError.communalItemMissing }
+                        updated.communalItems = items
+                        guard persistTrip(updated) else { throw TripSaveError.communalItemSaveFailed }
+                    }
                 }
             }
         }
@@ -100,11 +142,6 @@ struct TripDetailView: View {
             Section {
                 ResortDetailRows(resort: trip.resort)
                 Label(trip.dateLabel(locale: locale), systemImage: "calendar")
-                TripCostDisclosure(estimate: individualCost) {
-                    costRow("Estimated Total", amount: totalCost, icon: "dollarsign.circle")
-                    Button("Preview Participant Costs") { showParticipantCosts = true }
-                        .buttonStyle(.borderless)
-                }
                 AddTripToCalendarButton(trip: trip)
                 ResortSnowForecastView(resort: trip.resort, startDate: trip.startDate, endDate: trip.endDate)
                     .id(trip.resort)
@@ -193,22 +230,6 @@ struct TripDetailView: View {
             }
         }
         .peakTripList()
-        .sheet(isPresented: $showParticipantCosts) {
-            NavigationStack {
-                List {
-                    costRow("Estimated Per Person", amount: individualCost, icon: "person.crop.circle")
-                }
-                .peakTripList()
-                .navigationTitle("Participant Cost Preview")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showParticipantCosts = false }
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-        }
         .alert("Delete Trip?", isPresented: $confirmDeletion) {
             Button("Cancel", role: .cancel) {}
             Button("Delete Trip", role: .destructive) {
@@ -237,18 +258,6 @@ struct TripDetailView: View {
         }
     }
 
-    private func costRow(_ title: LocalizedStringKey, amount: Decimal?, icon: String) -> some View {
-        LabeledContent {
-            if let amount {
-                Text(amount.formatted(TripCost.displayFormat(locale: locale)))
-            } else {
-                Text("Not set")
-            }
-        } label: {
-            Label(title, systemImage: icon)
-        }
-    }
-
     private func updateParticipant(
         _ participantID: TripParticipant.ID,
         change: (inout TripParticipant) -> Void
@@ -263,6 +272,10 @@ struct TripDetailView: View {
         var revisedTrip = trip
         revisedTrip.participants = updated
         showSaveError = !persistTrip(revisedTrip)
+    }
+
+    private enum TripSaveError: Error {
+        case communalItemMissing, communalItemSaveFailed
     }
 
     private func persistTrip(_ revisedTrip: SkiTrip) -> Bool {

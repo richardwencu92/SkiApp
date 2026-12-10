@@ -20,6 +20,7 @@ struct ProfileButton: View {
 struct HomeProfileSummary: View {
     @EnvironmentObject private var account: GoogleAccount
     @AppStorage("profilePhoto") private var profilePhoto = Data()
+    @AppStorage("tripProfileStatuses") private var profileStatuses = Data()
     @AppStorage("profileSkiingLevel") private var skiingLevel: String?
     @AppStorage("profileSnowboardingLevel") private var snowboardingLevel: String?
     @State private var isShowingProfile = false
@@ -47,6 +48,9 @@ struct HomeProfileSummary: View {
                     }
                     if let snowboardingLevel, let level = SkiLevel(rawValue: snowboardingLevel) {
                         sport("Snowboarder", icon: "figure.snowboarding", level: level)
+                    }
+                    if let uid = account.user?.uid {
+                        ProfileStatusBubble(status: savedProfileStatus(for: uid, in: profileStatuses))
                     }
                 }
 
@@ -82,6 +86,28 @@ struct HomeProfileSummary: View {
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(LocalizedStringKey(level.title)))
+    }
+}
+
+func savedProfileStatus(for userID: String, in data: Data) -> String? {
+    (try? JSONDecoder().decode([String: String].self, from: data))?[userID]
+}
+
+struct ProfileStatusBubble: View {
+    let status: String?
+
+    var body: some View {
+        if let status, !status.isEmpty {
+            Text(verbatim: status)
+                .font(.caption2)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(PeakTheme.highlight, in: RoundedRectangle(cornerRadius: 9))
+        }
     }
 }
 
@@ -127,6 +153,8 @@ struct ProfileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var googleAccount: GoogleAccount
     @State private var nameDraft = ""
+    @State private var statusDraft = ""
+    @AppStorage("tripProfileStatuses") private var profileStatuses = Data()
     @State private var savingName = false
     @State private var showNameError = false
     @AppStorage("profilePhoto") private var profilePhoto = Data()
@@ -171,6 +199,17 @@ struct ProfileSettingsView: View {
                         .peakInputBox()
                         .textContentType(.name)
 
+                    if googleAccount.user != nil {
+                        TextField("Profile Status", text: $statusDraft)
+                            .peakInputBox()
+                            .onChange(of: statusDraft) { _, value in
+                                if value.count > 80 { statusDraft = String(value.prefix(80)) }
+                            }
+                        Text("An optional message shown on your trips.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
                     SportLevelPicker(title: "Skiing Level", selection: $skiingLevel)
                     SportLevelPicker(title: "Snowboarding Level", selection: $snowboardingLevel)
                 }
@@ -185,7 +224,7 @@ struct ProfileSettingsView: View {
                         }
                         Button("Sign Out", role: .destructive) {
                             Task {
-                                if await saveName() { googleAccount.signOut() }
+                                if await saveProfile() { googleAccount.signOut() }
                             }
                         }
                     } else {
@@ -234,6 +273,9 @@ struct ProfileSettingsView: View {
             .onChange(of: googleAccount.customDisplayName) { previous, current in
                 if nameDraft == previous { nameDraft = current }
             }
+            .onChange(of: googleAccount.user?.uid, initial: true) { _, _ in
+                statusDraft = savedStatus
+            }
             .task(id: selectedPhoto) {
                 guard let selectedPhoto else { return }
                 await loadPhoto(selectedPhoto)
@@ -244,7 +286,7 @@ struct ProfileSettingsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         Task {
-                            if await saveName() { dismiss() }
+                            if await saveProfile() { dismiss() }
                         }
                     }
                     .disabled(savingName)
@@ -252,7 +294,25 @@ struct ProfileSettingsView: View {
             }
         }
         .environment(\.locale, Locale(identifier: language))
-        .interactiveDismissDisabled(savingName || nameDraft != googleAccount.customDisplayName)
+        .interactiveDismissDisabled(savingName || nameDraft != googleAccount.customDisplayName || statusDraft != savedStatus)
+    }
+
+    private var savedStatus: String {
+        guard let uid = googleAccount.user?.uid else { return "" }
+        return savedProfileStatus(for: uid, in: profileStatuses) ?? ""
+    }
+
+    private func saveProfile() async -> Bool {
+        let uid = googleAccount.user?.uid
+        guard await saveName(), uid == googleAccount.user?.uid else { return false }
+        if let uid, statusDraft != savedStatus {
+            var statuses = (try? JSONDecoder().decode([String: String].self, from: profileStatuses)) ?? [:]
+            let cleaned = statusDraft.split(whereSeparator: \.isNewline).joined(separator: " ")
+                .trimmingCharacters(in: .whitespaces)
+            statuses[uid] = String(cleaned.prefix(80))
+            if let data = try? JSONEncoder().encode(statuses) { profileStatuses = data }
+        }
+        return true
     }
 
     private func saveName() async -> Bool {

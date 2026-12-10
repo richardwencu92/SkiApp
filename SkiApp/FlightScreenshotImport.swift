@@ -95,7 +95,7 @@ enum FlightScreenshotImport {
         }
     }
 
-    private static func wallClock(_ value: String) -> String? {
+    nonisolated private static func wallClock(_ value: String) -> String? {
         let fields = value.uppercased().filter { $0.isNumber || $0 == ":" }.split(separator: ":")
         guard fields.count == 2, var hour = Int(fields[0]), let minute = Int(fields[1]) else { return nil }
         if let period = value.uppercased().first(where: { $0 == "A" || $0 == "P" }) {

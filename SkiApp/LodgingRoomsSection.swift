@@ -16,7 +16,7 @@ struct LodgingRoomsSection: View {
     @State private var roomToRemove: TripRoom?
     @State private var showSaveError = false
 
-    private var canManageRooms: Bool { access?.isOrganizer != false }
+    private var canManageRooms: Bool { access?.isOrganizer != false || access?.ownsLodging == true }
 
     var body: some View {
         Section {

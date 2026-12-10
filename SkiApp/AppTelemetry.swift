@@ -32,7 +32,7 @@ enum AppTelemetry {
         switch tab {
         case .event: name = "event"
         case .travel: name = "travel"
-        case .rentalCar: name = "car"
+        case .expenses: name = "expenses"
         case .lodging: name = "lodging"
         case .gear: name = "gear"
         }

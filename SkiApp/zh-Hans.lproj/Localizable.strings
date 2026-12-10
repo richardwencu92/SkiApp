@@ -477,3 +477,24 @@
 "Clear Time" = "清除时间";
 
 "Lodging Photo" = "住宿照片";
+
+"Paid by" = "付款人";
+
+"Estimated Reimbursements" = "预计结算";
+
+"%@ owes you" = "%@ 应付给你";
+
+"You owe %@" = "你应付给 %@";
+
+"Lodging Owner" = "住宿添加者";
+
+"Remove Gear Offer" = "移除装备共享";
+
+"Remove Gear Offer?" = "移除装备共享？";
+
+"Profile Status" = "个人状态";
+
+"An optional message shown on your trips." = "可选消息，将显示在你的行程中。";
+
+"Flights" = "航班";
+"Expenses" = "费用";

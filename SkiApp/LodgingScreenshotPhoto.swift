@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-enum LodgingScreenshotPhoto {
+nonisolated enum LodgingScreenshotPhoto {
     // Booking screens usually place the property image in a wide band. Reject bands
     // that contain recognized text or lack photo-like color and texture.
     static func extract(from image: CGImage, textBoxes: [CGRect]) -> Data? {

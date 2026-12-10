@@ -18,7 +18,7 @@ enum TripHomeReminder: Int, CaseIterable, Identifiable {
 
     var section: TripSection {
         switch self {
-        case .car: .rentalCar
+        case .car: .travel
         case .room: .lodging
         case .gear: .gear
         }
@@ -123,7 +123,7 @@ struct TripHomeReminders: View {
                 if planning.carClaims[uid] != nil || planning.cars[uid]?.isEmpty == false {
                     completed |= TripHomeReminder.car.rawValue
                 }
-                if planning.roomClaims[uid] != nil {
+                if planning.hasRoomClaim(for: uid) {
                     completed |= TripHomeReminder.room.rawValue
                 }
                 TripHomeReminder.clear(completed, key: key)
